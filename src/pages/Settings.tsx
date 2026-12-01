@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import {
-  Pencil, Wallet, Coins, Plus, Share2, Printer, FileSpreadsheet, Download, Upload, FileUp, Smartphone, Trash, RefreshCw, KeyRound, Share, Users, LogOut, Sparkles, Cloud,
+  Pencil, Wallet, Coins, Plus, Share2, Printer, FileSpreadsheet, Download, Upload, FileUp, Smartphone, Trash, RefreshCw, KeyRound, Share, Users, LogOut, Sparkles, Cloud, ExternalLink,
   type LucideIcon,
 } from 'lucide-react';
 import { useCategories, useCurrency, useExpenses, useSettings } from '../lib/hooks';
@@ -10,7 +10,7 @@ import { useStore } from '../lib/store';
 import { setPrefs, usePrefs, type ThemePref } from '../lib/prefs';
 import { CURRENCIES, money, plural, timeAgo } from '../lib/format';
 import { CATEGORY_COLORS, CATEGORY_ICONS, categoryColor } from '../lib/icons';
-import { admin, canEdit, changePassword, logout, syncNow, useSync } from '../lib/sync';
+import { admin, canEdit, changePassword, checkAvailability, logout, syncNow, useSync } from '../lib/sync';
 import { templateFor } from '../lib/templates';
 import { ROLE_LABEL } from '../components/Layout';
 import { createBackup, readBackup } from '../lib/backup';
@@ -176,7 +176,7 @@ export function Settings() {
         </Group>
       ) : (
         <Group title="Family account">
-          <Row icon={<SIcon icon={Users} color="#5856d6" />} title="Share with the family" subtitle="Everyone logs in and sees the same expenses" onClick={() => setSheet('local')} />
+          <Row icon={<SIcon icon={Users} color="#5856d6" />} title="Share with the family" subtitle="Off · Tap to see how to switch it on" onClick={() => setSheet('local')} />
         </Group>
       )}
 
@@ -456,16 +456,58 @@ function CategoryEditor({ cat, count, onClose }: { cat?: Category; count: number
 
 // ---- Sync, install -----------------------------------------------------------------------
 
+const SETUP_STEPS: { title: string; text: string }[] = [
+  { title: 'Open Vercel', text: 'Sign in at vercel.com (a computer is easiest) and open this website’s project.' },
+  { title: 'Add the free database', text: 'Tap the Storage tab → Create Database → Upstash for Redis → choose the Free plan → Create.' },
+  { title: 'Connect it', text: 'When asked, connect it to this project. Keep the settings as they are.' },
+  { title: 'Redeploy', text: 'Open Deployments, tap ⋯ next to the newest one, then Redeploy. Wait about a minute.' },
+  { title: 'Come back here', text: 'Tap Check Again below. You’ll be asked to create the administrator account – that’s you.' },
+];
+
+/** Shown while family accounts are off: the exact steps, so nobody needs the README. */
 function LocalModeSheet({ onClose }: { onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const check = async () => {
+    setBusy(true);
+    await checkAvailability();
+    setBusy(false);
+    if (useSync.getState().available) {
+      toast('Family accounts are on. Create your administrator account.');
+      onClose();
+    } else toast('Not switched on yet. Check the steps and try again in a minute.', { tone: 'info' });
+  };
   return (
-    <Sheet open onClose={onClose} size="sm" title="Family Account" closeLabel="Done">
-      <div className="space-y-3 text-[17px] text-ink-2">
-        <p className="font-semibold text-ink">Not switched on for this website yet.</p>
-        <p>Right now everything is saved on this device and works without internet.</p>
-        <p>
-          To let family members log in and see the same expenses, the person who set up this website switches on cloud storage (a free, five-minute step described under
-          “Family accounts” in the README). Your expenses on this device are kept and move into the account at the first login.
+    <Sheet
+      open
+      onClose={onClose}
+      title="Share with the Family"
+      closeLabel="Done"
+      footer={
+        <Button variant="primary" size="lg" block onClick={() => void check()} disabled={busy} icon={busy ? <RefreshCw className="h-5 w-5 animate-spin" /> : undefined}>
+          Check Again
+        </Button>
+      }
+    >
+      <div className="space-y-5">
+        <p className="text-[17px] text-ink-2">
+          So everyone can log in and see the same expenses, switch on family accounts once. It’s free and takes about 5 minutes. Expenses already on this device are kept.
         </p>
+        <ol className="overflow-hidden rounded-[20px] bg-surface">
+          {SETUP_STEPS.map((s, i) => (
+            <li key={s.title} className="flex gap-3 border-b border-line px-4 py-3.5 last:border-b-0">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-[15px] font-bold text-white">{i + 1}</span>
+              <span>
+                <span className="block text-[17px] font-semibold text-ink">{s.title}</span>
+                <span className="block text-[15px] text-ink-2">{s.text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <a href="https://vercel.com/dashboard" target="_blank" rel="noreferrer" className="block">
+          <Button size="lg" block icon={<ExternalLink className="h-5 w-5" />}>
+            Open Vercel
+          </Button>
+        </a>
       </div>
     </Sheet>
   );

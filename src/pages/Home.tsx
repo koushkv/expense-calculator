@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { TriangleExclamationPoint, Plus, ReceiptText } from 'lucide-react';
+import { TriangleExclamationPoint, Plus, ReceiptText, UserPlus, ChevronRight } from 'lucide-react';
 import { useCurrency, useExpenses, useLookups, useSettings } from '../lib/hooks';
 import { filterByMonth, groupBy, monthlyTotals, sortNewest, totals } from '../lib/calc';
 import { monthKey, today } from '../lib/dates';
 import { dateLong, money, monthLabel, percent } from '../lib/format';
 import { openNewExpense } from '../lib/ui';
-import { canEdit, useSync } from '../lib/sync';
+import { admin, canEdit, useSync } from '../lib/sync';
 import { Group, PageTitle, Empty } from '../components/ui/List';
 import { Button } from '../components/ui/Button';
 import { Segmented } from '../components/ui/Field';
@@ -27,7 +27,9 @@ export function Home() {
   const [view, setView] = useState<View>('category');
   const [editBudget, setEditBudget] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const editable = canEdit(useSync((s) => s.user));
+  const user = useSync((s) => s.user);
+  const editable = canEdit(user);
+  const nextStep = useAdminNextStep(user?.role === 'admin');
 
   const data = useMemo(() => {
     const thisMonth = totals(filterByMonth(expenses, monthKey(today())));
@@ -48,6 +50,19 @@ export function Home() {
   return (
     <div className="space-y-8">
       <PageTitle subtitle={dateLong(today())} title={settings.projectName} />
+
+      {nextStep && (
+        <Link to="/people" className="flex items-center gap-4 rounded-[20px] bg-brand p-4 text-white shadow-[0_8px_24px_rgba(0,113,227,0.25)] transition active:scale-[0.99] sm:p-5">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/20">
+            <UserPlus className="h-6 w-6" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[17px] font-semibold">{nextStep.title}</span>
+            <span className="block text-[15px] text-white/85">{nextStep.text}</span>
+          </span>
+          <ChevronRight className="h-6 w-6 shrink-0 text-white/80" />
+        </Link>
+      )}
 
       {/* The overall picture */}
       <section className="rounded-[20px] bg-surface p-5 sm:p-6" aria-label="Summary">
@@ -200,4 +215,27 @@ export function Home() {
       {editBudget && <BudgetSheet onClose={() => setEditBudget(false)} />}
     </div>
   );
+}
+
+/** For the administrator: nudge to add the family, or to review people asking to join. */
+function useAdminNextStep(isAdmin: boolean) {
+  const [step, setStep] = useState<{ title: string; text: string }>();
+  useEffect(() => {
+    if (!isAdmin) return setStep(undefined);
+    let alive = true;
+    admin
+      .list()
+      .then((r) => {
+        if (!alive) return;
+        const pending = r.users.filter((u) => u.status === 'pending').length;
+        if (pending) setStep({ title: `${pending} ${pending === 1 ? 'person is' : 'people are'} asking to join`, text: 'Tap to approve or decline.' });
+        else if (r.users.length <= 1) setStep({ title: 'Add your family', text: 'Give them a login so they can see and add expenses too.' });
+        else setStep(undefined);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isAdmin]);
+  return step;
 }

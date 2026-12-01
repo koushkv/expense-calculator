@@ -21,6 +21,8 @@ Without the next step, the site still works, but each device keeps its own separ
 
 ## Family accounts (switch on once, about 5 minutes, free)
 
+> The app shows these same steps: open the site → **Settings → Share with the family**. Its **Check Again** button takes you straight to creating your administrator account once storage is on.
+
 ### 1. Switch on cloud storage
 
 1. In your Vercel project open **Storage** → **Create Database** → choose **Upstash for Redis** (the free plan is plenty) → create it and **Connect** it to this project. Vercel adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` automatically.
