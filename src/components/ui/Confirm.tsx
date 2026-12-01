@@ -29,24 +29,19 @@ export function ConfirmHost() {
     useConfirm.setState({ opts: undefined, resolve: undefined });
   };
   return (
-    <Sheet
-      open={!!opts}
-      onClose={() => done(false)}
-      title={opts?.title}
-      size="sm"
-      initialFocus={okRef}
-      footer={
-        <div className="flex gap-3">
-          <Button block onClick={() => done(false)}>
-            {opts?.cancelLabel ?? 'Cancel'}
-          </Button>
-          <Button ref={okRef} block variant={opts?.danger ? 'danger' : 'primary'} onClick={() => done(true)}>
-            {opts?.confirmLabel ?? 'OK'}
-          </Button>
-        </div>
-      }
-    >
-      {opts?.message && <div className="text-[15px] leading-relaxed text-ink-2">{opts.message}</div>}
+    <Sheet open={!!opts} onClose={() => done(false)} size="sm" initialFocus={okRef} closeLabel={opts?.cancelLabel ?? 'Cancel'}>
+      <div className="px-1 pb-2 pt-2 text-center">
+        <h2 className="text-[20px] font-semibold text-ink">{opts?.title}</h2>
+        {opts?.message && <div className="mt-2 text-[17px] leading-relaxed text-ink-2">{opts.message}</div>}
+      </div>
+      <div className="mt-4 flex flex-col gap-2">
+        <Button ref={okRef} size="lg" block variant={opts?.danger ? 'danger' : 'primary'} onClick={() => done(true)}>
+          {opts?.confirmLabel ?? 'OK'}
+        </Button>
+        <Button size="lg" block variant="plain" onClick={() => done(false)}>
+          {opts?.cancelLabel ?? 'Cancel'}
+        </Button>
+      </div>
     </Sheet>
   );
 }

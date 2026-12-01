@@ -3,14 +3,14 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --font-rounded: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
   --color-page: var(--page);
   --color-surface: var(--surface);
-  --color-sunken: var(--sunken);
+  --color-fill: var(--fill);
   --color-hover: var(--hover);
   --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
@@ -22,83 +22,69 @@
   --color-on-brand: #ffffff;
 
   --color-good: var(--good);
-  --color-good-soft: var(--good-soft);
   --color-warn: var(--warn);
-  --color-warn-soft: var(--warn-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
 
-  /* Chart roles (validated categorical slots 1–2 + status meter colours) */
-  --color-series-1: var(--series-1);
-  --color-series-2: var(--series-2);
+  /* Chart roles: one data hue, a lighter track of the same ramp, and severity fills */
+  --color-series: var(--series);
   --color-track: var(--track);
-  --color-grid: var(--grid);
   --color-meter-warn: var(--meter-warn);
   --color-meter-bad: var(--meter-bad);
 }
 
 :root {
   color-scheme: light;
-  --page: #f5f6f8;
+  --page: #f2f2f7;
   --surface: #ffffff;
-  --sunken: #f1f3f6;
-  --hover: #eef1f5;
-  --line: #e4e7ec;
-  --line-strong: #cfd4dc;
-  --ink: #141a23;
-  --ink-2: #4b5563;
-  --ink-3: #6b7280;
+  --fill: rgba(118, 118, 128, 0.12);
+  --hover: rgba(0, 0, 0, 0.035);
+  --line: #e3e3e8;
+  --ink: #1d1d1f;
+  --ink-2: #6e6e73;
+  --ink-3: #8e8e93;
 
-  --brand: #1b64be;
-  --brand-strong: #1757ac;
-  --brand-soft: #e7f0fc;
-  --brand-ink: #1757ac;
+  --brand: #0071e3;
+  --brand-strong: #0062c4;
+  --brand-soft: #e8f1fd;
+  --brand-ink: #0066cc;
 
-  --good: #0f7a25;
-  --good-soft: #e6f4e8;
-  --warn: #9a5b00;
-  --warn-soft: #fdf3dc;
-  --bad: #c62f30;
-  --bad-soft: #fde8e8;
+  --good: #1a7f37;
+  --warn: #b25000;
+  --bad: #d70015;
+  --bad-soft: #fdeceb;
 
-  --series-1: #257de0;
-  --series-2: #f47230;
-  --track: #dbe9fb;
-  --grid: #e7e7e7;
-  --meter-warn: #f2a600;
-  --meter-bad: #dc3c3d;
+  --series: #0071e3;
+  --track: #e3edfa;
+  --meter-warn: #ff9f0a;
+  --meter-bad: #ff3b30;
 }
 
 .dark {
   color-scheme: dark;
-  --page: #0e1116;
-  --surface: #171b21;
-  --sunken: #1d222a;
-  --hover: #222832;
-  --line: #2a313b;
-  --line-strong: #3a434f;
-  --ink: #eef1f5;
-  --ink-2: #b4bcc8;
-  --ink-3: #8f99a6;
+  --page: #000000;
+  --surface: #1c1c1e;
+  --fill: rgba(118, 118, 128, 0.24);
+  --hover: rgba(255, 255, 255, 0.05);
+  --line: #38383a;
+  --ink: #f5f5f7;
+  --ink-2: #a1a1a6;
+  --ink-3: #8e8e93;
 
-  --brand: #2370cd;
-  --brand-strong: #1b64be;
-  --brand-soft: #172a44;
-  --brand-ink: #84b9f3;
+  --brand: #0071e3;
+  --brand-strong: #0062c4;
+  --brand-soft: #0b2744;
+  --brand-ink: #2997ff;
 
-  --good: #53c556;
-  --good-soft: #15291a;
-  --warn: #f2b84b;
-  --warn-soft: #2e2512;
-  --bad: #f07171;
-  --bad-soft: #3a1b1c;
+  --good: #30d158;
+  --warn: #ff9f0a;
+  --bad: #ff453a;
+  --bad-soft: #3a1715;
 
-  --series-1: #338ced;
-  --series-2: #e76624;
-  --track: #1c2f4a;
-  --grid: #2a2f36;
-  --meter-warn: #d28e05;
-  --meter-bad: #eb6263;
+  --series: #0a84ff;
+  --track: #1c2b3f;
+  --meter-warn: #ff9f0a;
+  --meter-bad: #ff453a;
 }
 
 html {
@@ -110,8 +96,9 @@ body {
   background: var(--page);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: 17px;
+  line-height: 1.47;
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;
@@ -152,6 +139,10 @@ input[type='number'] {
 }
 .no-scrollbar {
   scrollbar-width: none;
+}
+
+.font-rounded {
+  font-family: var(--font-rounded);
 }
 
 .pb-safe {

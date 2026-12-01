@@ -1,8 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
 import { popModal, pushModal } from '../../lib/modalHistory';
-import { IconButton } from './Button';
 
 let openCount = 0;
 
@@ -19,6 +17,8 @@ export function Sheet({
   footer,
   size = 'md',
   initialFocus,
+  closeLabel = 'Cancel',
+  headerAction,
 }: {
   open: boolean;
   onClose: () => void;
@@ -28,6 +28,9 @@ export function Sheet({
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg';
   initialFocus?: React.RefObject<HTMLElement | null>;
+  /** Text of the top-left button that closes the sheet. */
+  closeLabel?: string;
+  headerAction?: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -91,29 +94,28 @@ export function Sheet({
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" role="presentation">
-      <div className="animate-fade absolute inset-0 bg-black/45 backdrop-blur-[1px]" onClick={() => closeRef.current()} aria-hidden />
+      <div className="animate-fade absolute inset-0 bg-black/40" onClick={() => closeRef.current()} aria-hidden />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === 'string' ? title : undefined}
         tabIndex={-1}
-        className={`animate-sheet relative flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl outline-none sm:max-h-[88dvh] sm:rounded-2xl ${width}`}
+        className={`animate-sheet relative flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[14px] bg-page shadow-2xl outline-none sm:max-h-[88dvh] sm:rounded-[20px] ${width}`}
       >
-        <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-line-strong sm:hidden" aria-hidden />
-        {(title || subtitle) && (
-          <div className="flex shrink-0 items-start gap-3 px-5 pb-3 pt-3 sm:pt-5">
-            <div className="min-w-0 flex-1">
-              {title && <h2 className="text-lg font-semibold leading-tight text-ink">{title}</h2>}
-              {subtitle && <p className="mt-0.5 text-sm text-ink-3">{subtitle}</p>}
-            </div>
-            <IconButton label="Close" onClick={() => closeRef.current()} className="-mr-2 -mt-1">
-              <X className="h-5 w-5" />
-            </IconButton>
+        <div className="mx-auto mt-2 h-[5px] w-9 shrink-0 rounded-full bg-ink-3/40 sm:hidden" aria-hidden />
+        <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 pb-2 pt-1.5 sm:pt-3">
+          <button type="button" onClick={() => closeRef.current()} className="justify-self-start rounded-full px-3 py-2 text-[17px] text-brand-ink hover:bg-hover">
+            {closeLabel}
+          </button>
+          <div className="min-w-0 text-center">
+            {title && <h2 className="truncate text-[17px] font-semibold text-ink">{title}</h2>}
+            {subtitle && <p className="truncate text-[13px] text-ink-2">{subtitle}</p>}
           </div>
-        )}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
-        {footer && <div className="pb-safe shrink-0 border-t border-line bg-surface px-5 py-3">{footer}</div>}
+          <div className="justify-self-end">{headerAction}</div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5 pt-2 sm:px-5">{children}</div>
+        {footer && <div className="pb-safe shrink-0 bg-page px-4 pb-3 pt-2 sm:px-5 sm:pb-5">{footer}</div>}
       </div>
     </div>,
     document.body,

@@ -1,20 +1,9 @@
-import type { AppData, Category, Expense, PaymentMethod, Room, Vendor } from './types';
-import { dueOf, paidOf, statusOf } from './calc';
+import type { AppData, Category, Expense, Vendor } from './types';
 import { isValidISODate, toISODate, today } from './dates';
 import { evaluate, round2 } from './expr';
 import { uid } from './id';
 import { MISC_CATEGORY_ID } from './defaults';
-
-export const METHOD_LABELS: Record<PaymentMethod, string> = {
-  cash: 'Cash',
-  upi: 'UPI',
-  bank: 'Bank transfer',
-  card: 'Card',
-  cheque: 'Cheque',
-  other: 'Other',
-};
-
-export const STATUS_LABELS = { paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid' } as const;
+import { guessIcon } from './icons';
 
 // ---- Writing -----------------------------------------------------------------------------
 
@@ -34,26 +23,18 @@ export function toCsv(rows: unknown[][]): string {
 
 export function expensesToCsv(list: Expense[], data: AppData): string {
   const cat = new Map(data.categories.map((c) => [c.id, c.name]));
-  const room = new Map(data.rooms.map((r) => [r.id, r.name]));
   const vendor = new Map(data.vendors.map((v) => [v.id, v.name]));
-  const header = ['Date', 'Item', 'Category', 'Room / Area', 'Vendor / Paid to', 'Amount', 'Paid', 'Due', 'Status', 'Payment method', 'Quantity', 'Unit', 'Rate', 'Notes'];
+  const header = ['Date', 'Item', 'Category', 'Paid to', 'Amount', 'Notes'];
   const rows = list.map((e) => [
     e.date,
     e.title,
     cat.get(e.categoryId) ?? '',
-    e.roomId ? (room.get(e.roomId) ?? '') : '',
     e.vendorId ? (vendor.get(e.vendorId) ?? '') : '',
     e.amount,
-    paidOf(e),
-    dueOf(e),
-    STATUS_LABELS[statusOf(e)],
-    [...new Set(e.payments.map((p) => METHOD_LABELS[p.method] ?? p.method))].join(' + '),
-    e.quantity ?? '',
-    e.unit ?? '',
-    e.rate ?? '',
     e.notes ?? '',
   ]);
-  return toCsv([header, ...rows]);
+  const total = list.reduce((s, e) => s + e.amount, 0);
+  return toCsv([header, ...rows, [], ['', 'Total', '', '', Math.round(total * 100) / 100, '']]);
 }
 
 export function downloadFile(name: string, content: BlobPart, type: string) {
@@ -179,17 +160,10 @@ export function parseAmount(raw: string): number | null {
 
 const FIELD_ALIASES: Record<string, string[]> = {
   date: ['date', 'day', 'bill date', 'invoice date', 'expense date', 'paid on'],
-  title: ['item', 'title', 'description', 'details', 'particulars', 'expense', 'what', 'name', 'narration', 'purpose'],
-  amount: ['amount', 'cost', 'total', 'price', 'value', 'total amount', 'bill amount', 'expense amount'],
+  title: ['item', 'title', 'description', 'details', 'particulars', 'expense', 'what', 'what for', 'narration', 'purpose'],
+  amount: ['amount', 'cost', 'total', 'price', 'value', 'total amount', 'bill amount', 'expense amount', 'amount paid', 'paid amount'],
   category: ['category', 'type', 'head', 'expense type', 'work'],
-  room: ['room', 'area', 'room / area', 'room/area', 'location', 'space'],
-  vendor: ['vendor', 'payee', 'paid to', 'vendor / paid to', 'shop', 'supplier', 'contractor', 'person'],
-  paid: ['paid', 'amount paid', 'paid amount', 'payment'],
-  status: ['status', 'payment status'],
-  method: ['method', 'payment method', 'mode', 'payment mode', 'paid by', 'paid via'],
-  quantity: ['quantity', 'qty'],
-  unit: ['unit', 'uom'],
-  rate: ['rate', 'unit price', 'price per unit'],
+  vendor: ['paid to', 'vendor', 'payee', 'vendor / paid to', 'shop', 'supplier', 'contractor', 'person', 'name'],
   notes: ['notes', 'note', 'remarks', 'comment', 'comments'],
 };
 
@@ -209,18 +183,8 @@ export function detectColumns(header: string[]): Record<string, number> {
   return out;
 }
 
-function parseMethod(raw: string): PaymentMethod {
-  const s = raw.toLowerCase();
-  if (/upi|gpay|google pay|phonepe|paytm|bhim/.test(s)) return 'upi';
-  if (/bank|neft|rtgs|imps|transfer|online|net ?banking|wire|ach/.test(s)) return 'bank';
-  if (/card|credit|debit|visa|master/.test(s)) return 'card';
-  if (/cheque|check|chq|dd/.test(s)) return 'cheque';
-  if (/cash/.test(s)) return 'cash';
-  return s ? 'other' : 'cash';
-}
-
 export interface CsvImportResult {
-  data: Pick<AppData, 'expenses' | 'categories' | 'rooms' | 'vendors'>;
+  data: Pick<AppData, 'expenses' | 'categories' | 'vendors'>;
   imported: number;
   skipped: { line: number; reason: string }[];
   missingColumns: string[];
@@ -231,7 +195,7 @@ const COLORS: Category['color'][] = ['blue', 'orange', 'teal', 'amber', 'pink', 
 export function importExpensesCsv(text: string, current: AppData, order: DateOrder = defaultDateOrder()): CsvImportResult {
   const rows = parseCsv(text);
   const result: CsvImportResult = {
-    data: { expenses: [], categories: [], rooms: [], vendors: [] },
+    data: { expenses: [], categories: [], vendors: [] },
     imported: 0,
     skipped: [],
     missingColumns: [],
@@ -248,7 +212,6 @@ export function importExpensesCsv(text: string, current: AppData, order: DateOrd
   const byName = <T extends { name: string; deleted?: boolean }>(list: T[]) =>
     new Map(list.filter((x) => !x.deleted).map((x) => [x.name.trim().toLowerCase(), x]));
   const cats = byName<Category>(current.categories);
-  const rooms = byName<Room>(current.rooms);
   const vendors = byName<Vendor>(current.vendors);
   const get = (r: string[], k: string) => (k in cols ? (r[cols[k]] ?? '').trim() : '');
 
@@ -272,6 +235,7 @@ export function importExpensesCsv(text: string, current: AppData, order: DateOrd
 
   rows.slice(1).forEach((r, i) => {
     const line = i + 2;
+    if (!get(r, 'date') && /^total$/i.test(get(r, 'title'))) return; // our own export's total row
     const date = parseDate(get(r, 'date'), order);
     const amount = parseAmount(get(r, 'amount'));
     if (!date) return result.skipped.push({ line, reason: 'date not recognised' });
@@ -282,24 +246,12 @@ export function importExpensesCsv(text: string, current: AppData, order: DateOrd
       ? findOrCreate(
           cats,
           categoryName,
-          (name) => ({ id: uid(), name, icon: 'shapes', color: COLORS[(cats.size + result.data.categories.length) % COLORS.length], createdAt: t, updatedAt: t }),
+          (name) => ({ id: uid(), name, icon: guessIcon(name), color: COLORS[(cats.size + result.data.categories.length) % COLORS.length], createdAt: t, updatedAt: t }),
           result.data.categories,
         )!
       : MISC_CATEGORY_ID;
-    const roomId = findOrCreate(rooms, get(r, 'room'), (name) => ({ id: uid(), name, createdAt: t, updatedAt: t }), result.data.rooms);
     const vendorId = findOrCreate(vendors, get(r, 'vendor'), (name) => ({ id: uid(), name, createdAt: t, updatedAt: t }), result.data.vendors);
 
-    // Work out how much was paid.
-    const paidRaw = get(r, 'paid');
-    const statusRaw = get(r, 'status').toLowerCase();
-    let paid = amount;
-    const paidNum = paidRaw ? parseAmount(paidRaw) : null;
-    if (paidNum !== null) paid = Math.min(Math.max(0, paidNum), amount);
-    else if (/^(no|n|false|0|pending|unpaid|not paid|due)$/i.test(paidRaw)) paid = 0;
-    if (/pending|unpaid|not paid|due/.test(statusRaw) && paidNum === null) paid = 0;
-
-    const qty = parseAmount(get(r, 'quantity'));
-    const rate = parseAmount(get(r, 'rate'));
     const e: Expense = {
       id: uid(),
       createdAt: t + i,
@@ -308,13 +260,9 @@ export function importExpensesCsv(text: string, current: AppData, order: DateOrd
       title: get(r, 'title') || categoryName || 'Expense',
       amount: round2(amount),
       categoryId,
-      payments: paid > 0 ? [{ id: uid(), date, amount: round2(paid), method: parseMethod(get(r, 'method')) }] : [],
+      payments: [],
     };
-    if (roomId) e.roomId = roomId;
     if (vendorId) e.vendorId = vendorId;
-    if (qty && qty > 0) e.quantity = qty;
-    if (get(r, 'unit')) e.unit = get(r, 'unit');
-    if (rate && rate > 0) e.rate = rate;
     if (get(r, 'notes')) e.notes = get(r, 'notes');
     result.data.expenses.push(e);
     result.imported++;
@@ -325,8 +273,8 @@ export function importExpensesCsv(text: string, current: AppData, order: DateOrd
 export function csvTemplate(): string {
   const d = today();
   return toCsv([
-    ['Date', 'Item', 'Amount', 'Category', 'Room / Area', 'Vendor / Paid to', 'Paid', 'Payment method', 'Notes'],
-    [d, 'Cement 20 bags', 7600, 'Building materials', 'Whole house', 'Sri Ram Hardware', 7600, 'UPI', ''],
-    [d, 'Mason - week 1 wages', 12000, 'Labour & contractor', 'Kitchen', 'Ravi (Mason)', 5000, 'Cash', 'Balance next week'],
+    ['Date', 'Item', 'Amount', 'Category', 'Paid to', 'Notes'],
+    [d, 'Cement 20 bags', 7600, 'Materials', 'Sri Ram Hardware', ''],
+    [d, 'Mason wages week 1', 12000, 'Labour', 'Ravi', 'Paid in cash'],
   ]);
 }

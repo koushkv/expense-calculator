@@ -1,21 +1,20 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft';
+type Variant = 'primary' | 'tinted' | 'plain' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
 
 const base =
-  'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-colors select-none disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap';
+  'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-[background-color,opacity,transform] select-none active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap';
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-on-brand hover:bg-brand-strong active:bg-brand-strong shadow-sm',
-  secondary: 'bg-surface text-ink border border-line hover:bg-hover active:bg-hover',
-  ghost: 'text-ink-2 hover:bg-hover hover:text-ink active:bg-hover',
-  danger: 'bg-bad text-white hover:opacity-90 dark:text-[#1a0d0d]',
-  soft: 'bg-brand-soft text-brand-ink hover:brightness-95 dark:hover:brightness-125',
+  primary: 'bg-brand text-on-brand hover:bg-brand-strong',
+  tinted: 'bg-brand-soft text-brand-ink hover:brightness-[0.97] dark:hover:brightness-125',
+  plain: 'text-brand-ink hover:bg-hover',
+  danger: 'bg-bad-soft text-bad hover:brightness-[0.97] dark:hover:brightness-125',
 };
 const sizes: Record<Size, string> = {
-  sm: 'h-9 px-3 text-sm',
-  md: 'h-11 px-4 text-[15px]',
-  lg: 'h-12 px-5 text-base',
+  sm: 'h-9 px-4 text-[15px]',
+  md: 'h-12 px-5 text-[17px]',
+  lg: 'h-14 px-6 text-[17px]',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -26,7 +25,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', icon, block, className = '', children, type = 'button', ...rest },
+  { variant = 'tinted', size = 'md', icon, block, className = '', children, type = 'button', ...rest },
   ref,
 ) {
   return (
@@ -37,18 +36,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   );
 });
 
-export function IconButton({
-  label,
-  className = '',
-  children,
-  ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+export function IconButton({ label, className = '', children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
-      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-2 transition-colors hover:bg-hover hover:text-ink active:bg-hover ${className}`}
+      className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-hover hover:text-ink ${className}`}
       {...rest}
     >
       {children}

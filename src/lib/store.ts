@@ -1,13 +1,15 @@
 import { create } from 'zustand';
-import type { AppData, Category, Expense, Payment, PaymentMethod, Room, Settings, Vendor } from './types';
+import type { AppData, Category, ColorKey, Expense, Settings, Vendor } from './types';
 import { emptyData, MISC_CATEGORY_ID } from './defaults';
 import { fingerprint, mergeCollection, mergeData, normalizeData } from './merge';
 import { uid } from './id';
 import { KEYS, readJSON, writeJSON } from './storage';
-import { dueOf } from './calc';
+import { guessIcon } from './icons';
 import { round2 } from './expr';
 
 export type ExpenseInput = Omit<Expense, 'id' | 'createdAt' | 'updatedAt' | 'deleted'>;
+
+const CATEGORY_COLORS: ColorKey[] = ['blue', 'orange', 'teal', 'pink', 'green', 'violet', 'amber', 'red', 'cyan', 'lime', 'indigo', 'slate'];
 
 interface State {
   data: AppData;
@@ -19,18 +21,13 @@ interface State {
   updateExpense(id: string, patch: Partial<ExpenseInput>): void;
   deleteExpense(id: string): void;
   restoreExpense(id: string): void;
-  duplicateExpense(id: string): Expense | undefined;
-  addPayment(expenseId: string, p: Omit<Payment, 'id'>): void;
-  removePayment(expenseId: string, paymentId: string): void;
-  payVendor(vendorId: string, amount: number, date: string, method: PaymentMethod, note?: string): number;
 
   saveCategory(c: Partial<Category> & { name: string }): Category;
+  /** Find a category by name (any case) or create it with a fitting icon. */
+  addCategory(name: string): Category;
   deleteCategory(id: string, moveTo: string): void;
-  saveRoom(r: Partial<Room> & { name: string }): Room;
-  deleteRoom(id: string): void;
   saveVendor(v: Partial<Vendor> & { name: string }): Vendor;
   ensureVendor(name: string): string | undefined;
-  deleteVendor(id: string): void;
 
   updateSettings(patch: Partial<Omit<Settings, 'updatedAt'>>): void;
   importData(incoming: AppData, mode: 'merge' | 'replace'): void;
@@ -103,56 +100,6 @@ export const useStore = create<State>((set, get) => {
       });
     },
 
-    duplicateExpense(id) {
-      const src = get().data.expenses.find((e) => e.id === id);
-      if (!src) return undefined;
-      const { id: _i, createdAt: _c, updatedAt: _u, deleted: _d, receiptIds: _r, ...rest } = src;
-      return get().addExpense({
-        ...rest,
-        payments: src.payments.map((p) => ({ ...p, id: uid() })),
-      });
-    },
-
-    addPayment(expenseId, p) {
-      patchExpense(expenseId, (e) => ({
-        ...e,
-        payments: [...e.payments, clean({ ...p, id: uid(), amount: round2(p.amount) })],
-      }));
-    },
-
-    removePayment(expenseId, paymentId) {
-      patchExpense(expenseId, (e) => ({ ...e, payments: e.payments.filter((p) => p.id !== paymentId) }));
-    },
-
-    payVendor(vendorId, amount, date, method, note) {
-      let remaining = round2(amount);
-      const open = get()
-        .data.expenses.filter((e) => !e.deleted && e.vendorId === vendorId && dueOf(e) > 0)
-        .sort((a, b) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));
-      const allocations = new Map<string, number>();
-      for (const e of open) {
-        if (remaining <= 0) break;
-        const part = Math.min(dueOf(e), remaining);
-        allocations.set(e.id, part);
-        remaining = round2(remaining - part);
-      }
-      if (allocations.size === 0) return 0;
-      const t = now();
-      commit((d) => ({
-        ...d,
-        expenses: d.expenses.map((e) => {
-          const part = allocations.get(e.id);
-          if (!part) return e;
-          return {
-            ...e,
-            payments: [...e.payments, clean({ id: uid(), date, amount: round2(part), method, note })],
-            updatedAt: t,
-          };
-        }),
-      }));
-      return round2(amount - remaining);
-    },
-
     saveCategory(c) {
       const t = now();
       const existing = c.id ? get().data.categories.find((x) => x.id === c.id) : undefined;
@@ -171,6 +118,15 @@ export const useStore = create<State>((set, get) => {
       return rec;
     },
 
+    addCategory(name) {
+      const n = name.trim().replace(/\s+/g, ' ');
+      const existing = get().data.categories.find((c) => !c.deleted && c.name.trim().toLowerCase() === n.toLowerCase());
+      if (existing) return existing;
+      const used = new Set(get().data.categories.filter((c) => !c.deleted).map((c) => c.color));
+      const color = CATEGORY_COLORS.find((c) => !used.has(c)) ?? CATEGORY_COLORS[get().data.categories.length % CATEGORY_COLORS.length];
+      return get().saveCategory({ name: n, icon: guessIcon(n), color });
+    },
+
     deleteCategory(id, moveTo) {
       const t = now();
       const target = moveTo && moveTo !== id ? moveTo : MISC_CATEGORY_ID;
@@ -178,27 +134,6 @@ export const useStore = create<State>((set, get) => {
         ...d,
         categories: d.categories.map((c) => (c.id === id ? { ...c, deleted: true, updatedAt: t } : c)),
         expenses: d.expenses.map((e) => (e.categoryId === id && !e.deleted ? { ...e, categoryId: target, updatedAt: t } : e)),
-      }));
-    },
-
-    saveRoom(r) {
-      const t = now();
-      const existing = r.id ? get().data.rooms.find((x) => x.id === r.id) : undefined;
-      const rec: Room = { ...existing, ...r, name: r.name.trim(), id: existing?.id ?? uid(), createdAt: existing?.createdAt ?? t, updatedAt: t };
-      commit((d) => ({ ...d, rooms: mergeCollection(d.rooms, [rec]) }));
-      return rec;
-    },
-
-    deleteRoom(id) {
-      const t = now();
-      commit((d) => ({
-        ...d,
-        rooms: d.rooms.map((r) => (r.id === id ? { ...r, deleted: true, updatedAt: t } : r)),
-        expenses: d.expenses.map((e) => {
-          if (e.roomId !== id || e.deleted) return e;
-          const { roomId: _r, ...rest } = e;
-          return { ...rest, updatedAt: t };
-        }),
       }));
     },
 
@@ -222,19 +157,6 @@ export const useStore = create<State>((set, get) => {
       if (!n) return undefined;
       const found = get().data.vendors.find((v) => !v.deleted && v.name.trim().toLowerCase() === n.toLowerCase());
       return found ? found.id : get().saveVendor({ name: n }).id;
-    },
-
-    deleteVendor(id) {
-      const t = now();
-      commit((d) => ({
-        ...d,
-        vendors: d.vendors.map((v) => (v.id === id ? { ...v, deleted: true, updatedAt: t } : v)),
-        expenses: d.expenses.map((e) => {
-          if (e.vendorId !== id || e.deleted) return e;
-          const { vendorId: _v, ...rest } = e;
-          return { ...rest, updatedAt: t };
-        }),
-      }));
     },
 
     updateSettings(patch) {
@@ -278,15 +200,12 @@ export const useStore = create<State>((set, get) => {
         settings: { ...base.settings, currency: d.settings.currency, updatedAt: t },
         expenses: d.expenses.map((e) => (e.deleted ? e : { ...e, deleted: true, updatedAt: t })),
         vendors: d.vendors.map((v) => (v.deleted ? v : { ...v, deleted: true, updatedAt: t })),
-        // Categories and rooms go back to the defaults.
+        // Categories go back to the defaults.
         categories: d.categories.map((c) => {
           const def = base.categories.find((b) => b.id === c.id);
           return def ? { ...def, updatedAt: t } : c.deleted ? c : { ...c, deleted: true, updatedAt: t };
         }),
-        rooms: d.rooms.map((r) => {
-          const def = base.rooms.find((b) => b.id === r.id);
-          return def ? { ...def, updatedAt: t } : r.deleted ? r : { ...r, deleted: true, updatedAt: t };
-        }),
+        rooms: d.rooms.map((r) => (r.deleted ? r : { ...r, deleted: true, updatedAt: t })),
       }));
     },
 

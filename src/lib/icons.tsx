@@ -45,28 +45,58 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   shapes: Shapes,
 };
 
+/** Pick a sensible icon for a category the user typed in. */
+const ICON_HINTS: [RegExp, string][] = [
+  [/roof|terrace|waterproof|ceiling/i, 'building'],
+  [/tile|floor|marble|granite|stone|grout/i, 'grid'],
+  [/paint|putty|polish|primer|texture/i, 'paint'],
+  [/door/i, 'door'],
+  [/window|glass|curtain|blind/i, 'blinds'],
+  [/sofa|furniture|chair|bed|decor|interior/i, 'sofa'],
+  [/light|lamp|bulb|fan/i, 'bulb'],
+  [/electric|wire|wiring|switch|socket|inverter|solar/i, 'zap'],
+  [/plumb|pipe|water|tank|bath|toilet|sanitary|tap|motor/i, 'droplets'],
+  [/kitchen|chimney|stove|modular/i, 'kitchen'],
+  [/applian|fridge|washing|\bac\b|air ?con|tv|geyser/i, 'fridge'],
+  [/garden|plant|tree|lawn|landscap/i, 'garden'],
+  [/gate|fence|grill|steel|iron|weld|railing/i, 'fence'],
+  [/design|architect|plan|consult|engineer|drawing/i, 'ruler'],
+  [/permit|fee|tax|approval|legal|stamp|registration/i, 'stamp'],
+  [/clean|debris|waste|garbage|demoli/i, 'trash'],
+  [/transport|truck|delivery|freight|tempo|lorry|shifting/i, 'truck'],
+  [/cement|sand|brick|material|concrete|aggregate|hardware/i, 'brick'],
+  [/labou?r|mason|worker|wage|contract|helper|salary/i, 'hardhat'],
+  [/wood|carpent|cupboard|wardrobe|ply/i, 'hammer'],
+  [/tool|drill|machine|rent|hire/i, 'drill'],
+  [/key|lock|security|cctv/i, 'key'],
+];
+
+export function guessIcon(name: string): string {
+  return ICON_HINTS.find(([re]) => re.test(name))?.[1] ?? 'receipt';
+}
+
 export function categoryIcon(key: string | undefined): LucideIcon {
   return (key && CATEGORY_ICONS[key]) || Shapes;
 }
 
-/** Soft tinted chip colours for category icons (always paired with the name, never colour alone). */
-export const COLOR_CLASSES: Record<ColorKey, string> = {
-  blue: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-  orange: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
-  teal: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
-  amber: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-  pink: 'bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300',
-  green: 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300',
-  violet: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
-  red: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
-  cyan: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300',
-  slate: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  lime: 'bg-lime-100 text-lime-800 dark:bg-lime-950 dark:text-lime-300',
-  indigo: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
+/** Solid iOS system colours with a white glyph (always shown next to the category name, never colour alone). */
+const SYSTEM: Record<ColorKey, string> = {
+  blue: '#007aff',
+  orange: '#ff9500',
+  teal: '#30b0c7',
+  amber: '#f5b400',
+  pink: '#ff2d55',
+  green: '#34c759',
+  violet: '#af52de',
+  red: '#ff3b30',
+  cyan: '#32ade6',
+  slate: '#8e8e93',
+  lime: '#00c7be',
+  indigo: '#5856d6',
 };
 
-export const COLOR_SWATCH: Record<ColorKey, string> = {
-  blue: 'bg-blue-500', orange: 'bg-orange-500', teal: 'bg-teal-500', amber: 'bg-amber-500', pink: 'bg-pink-500',
-  green: 'bg-green-600', violet: 'bg-violet-500', red: 'bg-red-500', cyan: 'bg-cyan-500', slate: 'bg-slate-500',
-  lime: 'bg-lime-500', indigo: 'bg-indigo-500',
-};
+export const CATEGORY_COLORS = Object.keys(SYSTEM) as ColorKey[];
+
+export function categoryColor(key: ColorKey | undefined): string {
+  return SYSTEM[key ?? 'slate'] ?? SYSTEM.slate;
+}

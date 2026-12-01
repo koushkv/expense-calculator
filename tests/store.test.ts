@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useStore } from '../src/lib/store';
 import { emptyData } from '../src/lib/defaults';
 import { mergeData } from '../src/lib/merge';
-import { dueOf, totals } from '../src/lib/calc';
 
 const s = () => useStore.getState();
 const alive = () => s().data.expenses.filter((e) => !e.deleted);
@@ -11,12 +10,11 @@ beforeEach(() => {
   useStore.setState({ data: emptyData(), changeCounter: 0 });
 });
 
-const add = (amount: number, paid: number, date = '2026-11-01', vendorId?: string) =>
-  s().addExpense({ date, title: 'x', amount, categoryId: 'cat-misc', vendorId, payments: paid ? [{ id: 'p', date, amount: paid, method: 'cash' }] : [] });
+const add = (amount: number, date = '2026-11-01') => s().addExpense({ date, title: 'x', amount, categoryId: 'cat-misc', payments: [] });
 
 describe('store', () => {
   it('adds, edits, deletes and restores', () => {
-    const e = add(100, 0);
+    const e = add(100);
     expect(s().changeCounter).toBe(1);
     s().updateExpense(e.id, { amount: 150 });
     expect(alive()[0].amount).toBe(150);
@@ -26,16 +24,14 @@ describe('store', () => {
     expect(alive()).toHaveLength(1);
   });
 
-  it('allocates a vendor payment to the oldest bills first', () => {
-    const v = s().saveVendor({ name: 'Ravi' });
-    add(1000, 0, '2026-11-05', v.id);
-    add(500, 200, '2026-11-01', v.id);
-    const applied = s().payVendor(v.id, 900, '2026-11-20', 'upi');
-    expect(applied).toBe(900);
-    const [newer, older] = [...alive()].sort((a, b) => (a.date < b.date ? 1 : -1));
-    expect(dueOf(older)).toBe(0);
-    expect(dueOf(newer)).toBe(400);
-    expect(totals(alive()).due).toBe(400);
+  it('adds a typed-in category once, with a fitting icon', () => {
+    const a = s().addCategory('  Waterproofing ');
+    const b = s().addCategory('waterproofing');
+    expect(a.id).toBe(b.id);
+    expect(a.name).toBe('Waterproofing');
+    expect(a.icon).toBe('building');
+    expect(s().addCategory('Granite counter').icon).toBe('grid');
+    expect(s().addCategory('Plumbing').id).toBe('cat-plumbing'); // existing default reused
   });
 
   it('ensureVendor reuses names case-insensitively', () => {
@@ -53,23 +49,24 @@ describe('store', () => {
   });
 
   it('replace-import wins over the old data even after merging with an older synced copy', () => {
-    add(100, 0);
-    add(200, 0);
+    add(100);
+    add(200);
     const oldCloudCopy = s().data;
     const backup = { ...emptyData(), expenses: [{ id: 'b1', createdAt: 1, updatedAt: 1, date: '2026-01-01', title: 'from backup', amount: 7, categoryId: 'cat-misc', payments: [] }] };
     s().importData(backup, 'replace');
-    const merged = mergeData(s().data, oldCloudCopy);
-    const live = merged.expenses.filter((e) => !e.deleted);
+    const live = mergeData(s().data, oldCloudCopy).expenses.filter((e) => !e.deleted);
     expect(live.map((e) => e.title)).toEqual(['from backup']);
   });
 
   it('eraseAll removes everything (and syncs as deletions)', () => {
-    add(100, 0);
+    add(100);
     s().saveVendor({ name: 'V' });
+    s().addCategory('Custom');
     s().updateSettings({ budget: 5000, projectName: 'P' });
     s().eraseAll();
     expect(alive()).toHaveLength(0);
     expect(s().data.vendors.every((v) => v.deleted)).toBe(true);
+    expect(s().data.categories.find((c) => c.name === 'Custom')?.deleted).toBe(true);
     expect(s().data.settings.budget).toBeUndefined();
   });
 });

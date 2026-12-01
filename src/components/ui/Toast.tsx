@@ -15,7 +15,8 @@ let next = 1;
 export function toast(message: string, opts: { tone?: Tone; action?: ToastItem['action']; duration?: number } = {}) {
   const id = next++;
   const item: ToastItem = { id, message, tone: opts.tone ?? 'success', action: opts.action };
-  useToasts.setState((s) => ({ items: [...s.items.slice(-2), item] }));
+  // One message at a time: a new one replaces the old, so there is never more than one "Undo".
+  useToasts.setState({ items: [item] });
   setTimeout(() => dismiss(id), opts.duration ?? (opts.action ? 6000 : 3200));
 }
 
@@ -31,7 +32,7 @@ export function Toaster() {
   return (
     <div
       aria-live="polite"
-      className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6"
+      className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(148px+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6"
     >
       {items.map((t) => {
         const Icon = icons[t.tone];
@@ -39,14 +40,14 @@ export function Toaster() {
           <div
             key={t.id}
             role="status"
-            className="animate-toast pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-[15px] text-surface shadow-xl"
+            className="animate-toast pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3.5 text-[17px] text-surface shadow-xl"
           >
             <Icon className={`h-5 w-5 shrink-0 ${tones[t.tone]} brightness-150`} aria-hidden />
             <span className="min-w-0 flex-1">{t.message}</span>
             {t.action && (
               <button
                 type="button"
-                className="shrink-0 rounded-lg px-2 py-1 font-semibold text-[#84b9f3] hover:bg-white/10 dark:text-brand"
+                className="shrink-0 rounded-full px-3 py-1 font-semibold text-[#64b5ff] hover:bg-white/10 dark:text-brand-ink"
                 onClick={() => {
                   t.action!.onClick();
                   dismiss(t.id);

@@ -33,7 +33,7 @@ export function ReceiptThumb({ id, onOpen, onRemove }: { id: string; onOpen?: ()
       <button
         type="button"
         onClick={onOpen}
-        className="flex h-full w-full items-center justify-center overflow-hidden rounded-xl border border-line bg-sunken"
+        className="flex h-full w-full items-center justify-center overflow-hidden rounded-xl bg-fill"
         aria-label="Open photo"
       >
         {url ? (
@@ -49,7 +49,7 @@ export function ReceiptThumb({ id, onOpen, onRemove }: { id: string; onOpen?: ()
           type="button"
           onClick={onRemove}
           aria-label="Remove photo"
-          className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-sm hover:text-bad"
+          className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-ink text-surface shadow-md"
         >
           <X className="h-4 w-4" />
         </button>
@@ -60,7 +60,7 @@ export function ReceiptThumb({ id, onOpen, onRemove }: { id: string; onOpen?: ()
 
 export function ReceiptViewer({ id, onClose }: { id?: string; onClose: () => void }) {
   return (
-    <Sheet open={!!id} onClose={onClose} title="Bill / receipt" size="lg">
+    <Sheet open={!!id} onClose={onClose} title="Bill photo" size="lg" closeLabel="Done">
       {id && <ViewerBody id={id} />}
     </Sheet>
   );
@@ -74,7 +74,7 @@ function ViewerBody({ id }: { id: string }) {
     <div className="space-y-3">
       <img src={url} alt="Bill or receipt" className="mx-auto max-h-[70dvh] w-auto rounded-xl" />
       <a href={url} download={`receipt-${id.slice(0, 8)}.jpg`} className="block">
-        <Button block icon={<Download className="h-4 w-4" />}>
+        <Button block size="lg" icon={<Download className="h-5 w-5" />}>
           Save photo
         </Button>
       </a>
@@ -112,10 +112,10 @@ export function ReceiptPicker({ ids, onAdd, onRemove }: { ids: string[]; onAdd: 
         type="button"
         onClick={() => input.current?.click()}
         disabled={busy}
-        className="flex h-20 w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line-strong text-xs font-medium text-ink-2 hover:bg-hover"
+        className="flex h-20 w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-fill text-[13px] font-semibold text-brand-ink hover:brightness-95"
       >
         {busy ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Camera className="h-5 w-5" />}
-        {busy ? 'Adding…' : 'Add photo'}
+        {busy ? 'Adding…' : 'Photo'}
       </button>
       <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(e) => pick(e.target.files)} />
       <ReceiptViewer id={viewing} onClose={() => setViewing(undefined)} />

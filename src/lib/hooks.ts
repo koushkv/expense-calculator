@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from './store';
-import type { Category, Expense, Room, Vendor } from './types';
+import type { Category, Expense, Vendor } from './types';
 
 const alive = <T extends { deleted?: boolean }>(list: T[]) => list.filter((x) => !x.deleted);
 
@@ -11,11 +11,6 @@ export function useExpenses(): Expense[] {
 
 export function useCategories(): Category[] {
   const list = useStore((s) => s.data.categories);
-  return useMemo(() => alive(list), [list]);
-}
-
-export function useRooms(): Room[] {
-  const list = useStore((s) => s.data.rooms);
   return useMemo(() => alive(list), [list]);
 }
 
@@ -30,10 +25,9 @@ export function useLookups() {
   return useMemo(
     () => ({
       category: new Map(data.categories.map((c) => [c.id, c])),
-      room: new Map(data.rooms.map((r) => [r.id, r])),
       vendor: new Map(data.vendors.map((v) => [v.id, v])),
     }),
-    [data.categories, data.rooms, data.vendors],
+    [data.categories, data.vendors],
   );
 }
 

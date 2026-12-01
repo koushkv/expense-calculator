@@ -10,7 +10,7 @@ import { Field, Input, Select, useFieldId } from './ui/Field';
 import { AmountInput } from './AmountInput';
 import { Logo } from './Logo';
 
-/** First launch: name the project, set a budget and currency (or connect to existing synced data). */
+/** First launch: name, budget, currency. Or connect to data already on another device. */
 export function Onboarding() {
   const settings = useStore((s) => s.data.settings);
   const available = useSync((s) => s.available);
@@ -40,65 +40,65 @@ export function Onboarding() {
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-page px-4 py-10">
+    <div className="flex min-h-dvh items-center justify-center bg-page px-5 py-10">
       <div className="w-full max-w-md">
-        <div className="mb-6 flex flex-col items-center text-center">
-          <Logo className="h-14 w-14" />
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight text-ink">Expense Calculator</h1>
-          <p className="mt-1 text-[15px] text-ink-3">Keep every renovation bill, payment and budget in one place.</p>
+        <div className="mb-8 flex flex-col items-center text-center">
+          <Logo className="h-20 w-20 drop-shadow-sm" />
+          <h1 className="mt-5 text-[34px] font-bold leading-tight tracking-tight text-ink">Welcome</h1>
+          <p className="mt-2 text-[17px] text-ink-2">Keep track of every renovation expense, and always know how much of the budget is left.</p>
         </div>
-        <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-          {mode === 'new' ? (
-            <form
-              className="space-y-5"
-              onSubmit={(e) => {
-                e.preventDefault();
-                start();
-              }}
-            >
-              <Field label="Project name" htmlFor={ids.name}>
-                <Input id={ids.name} value={name} onChange={(e) => setName(e.target.value)} placeholder="Home Renovation" />
-              </Field>
-              <Field label="Total budget" htmlFor={ids.budget} optional hint="You can change this any time." error={error}>
-                <AmountInput id={ids.budget} value={budget} onChange={setBudget} currency={currency} />
-              </Field>
-              <Field label="Currency" htmlFor={ids.cur}>
-                <Select id={ids.cur} value={currency} onChange={(e) => setCurrency(e.target.value)}>
-                  {CURRENCIES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.label}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Button type="submit" variant="primary" size="lg" block>
-                Start
-              </Button>
-            </form>
-          ) : (
-            <form
-              className="space-y-5"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void doConnect();
-              }}
-            >
-              <p className="text-[15px] text-ink-2">Enter the passcode to load the data you already have on your other device.</p>
-              <Field label="Passcode" htmlFor={ids.code} error={error}>
-                <Input id={ids.code} type="password" autoComplete="current-password" value={code} onChange={(e) => setCode(e.target.value)} autoFocus />
-              </Field>
-              <Button type="submit" variant="primary" size="lg" block disabled={busy || !code.trim()} icon={busy ? <RefreshCw className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}>
-                Connect
-              </Button>
-            </form>
-          )}
-        </div>
+        {mode === 'new' ? (
+          <form
+            className="space-y-6"
+            onSubmit={(e) => {
+              e.preventDefault();
+              start();
+            }}
+          >
+            <Field label="Project name" htmlFor={ids.name}>
+              <Input id={ids.name} value={name} onChange={(e) => setName(e.target.value)} placeholder="Home Renovation" className="bg-surface" />
+            </Field>
+            <Field label="Total budget" htmlFor={ids.budget} hint="Optional. You can change it any time." error={error}>
+              <div className="[&_div.bg-fill]:bg-surface">
+                <AmountInput id={ids.budget} variant="field" value={budget} onChange={setBudget} currency={currency} label="Total budget" />
+              </div>
+            </Field>
+            <Field label="Currency" htmlFor={ids.cur}>
+              <Select id={ids.cur} value={currency} onChange={(e) => setCurrency(e.target.value)} className="bg-surface">
+                {CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Button type="submit" variant="primary" size="lg" block>
+              Get Started
+            </Button>
+          </form>
+        ) : (
+          <form
+            className="space-y-6"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void doConnect();
+            }}
+          >
+            <p className="text-center text-[17px] text-ink-2">Enter the passcode to bring in the expenses from your other device.</p>
+            <Field label="Passcode" htmlFor={ids.code} error={error}>
+              <Input id={ids.code} type="password" autoComplete="current-password" value={code} onChange={(e) => setCode(e.target.value)} autoFocus className="bg-surface" />
+            </Field>
+            <Button type="submit" variant="primary" size="lg" block disabled={busy || !code.trim()} icon={busy ? <RefreshCw className="h-5 w-5 animate-spin" /> : <KeyRound className="h-5 w-5" />}>
+              Connect
+            </Button>
+          </form>
+        )}
         {available && (
-          <p className="mt-4 text-center text-[15px] text-ink-3">
-            {mode === 'new' ? 'Already using this on another device?' : 'Starting fresh instead?'}{' '}
+          <p className="mt-6 text-center text-[17px] text-ink-2">
+            {mode === 'new' ? 'Already using it on another device?' : 'Starting fresh instead?'}{' '}
             <button
               type="button"
-              className="font-medium text-brand-ink hover:underline"
+              className="font-semibold text-brand-ink hover:underline"
               onClick={() => {
                 setError(undefined);
                 setMode(mode === 'new' ? 'connect' : 'new');
