@@ -2,18 +2,25 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, X, ReceiptText, Plus } from 'lucide-react';
 import { useCategories, useCurrency, useDebounced, useExpenses, useLookups } from '../lib/hooks';
-import { sortNewest, statusOf, STATUS_LABEL, totals } from '../lib/calc';
+import { hasBalance, sortNewest, statusOf, totals } from '../lib/calc';
 import { monthKey } from '../lib/dates';
 import { money, monthLabel, plural } from '../lib/format';
 import { openNewExpense } from '../lib/ui';
 import { canEdit, useSync } from '../lib/sync';
-import type { Expense, PaymentStatus } from '../lib/types';
+import type { Expense } from '../lib/types';
 import { Group, PageTitle, Empty } from '../components/ui/List';
 import { Button } from '../components/ui/Button';
 import { Select } from '../components/ui/Field';
 import { ExpenseRow } from '../components/ExpenseRow';
 
 const PAGE = 150;
+
+/** "To be paid" shows every bill with a balance, including partly paid ones. */
+const PAY_FILTERS = [
+  { value: 'paid', label: 'Paid' },
+  { value: 'partial', label: 'Partly paid' },
+  { value: 'topay', label: 'To be paid' },
+] as const;
 
 export function Expenses() {
   const [params, setParams] = useSearchParams();
@@ -26,7 +33,7 @@ export function Expenses() {
   const debounced = useDebounced(query, 150);
   const cat = params.get('cat') ?? '';
   const month = params.get('month') ?? '';
-  const status = (['paid', 'partial', 'unpaid'] as const).find((s) => s === params.get('status'));
+  const status = PAY_FILTERS.find((f) => f.value === params.get('status'))?.value;
   const editable = canEdit(useSync((s) => s.user));
 
   const setParam = (key: string, value?: string) => {
@@ -40,7 +47,9 @@ export function Expenses() {
     let list = all;
     if (cat) list = list.filter((e) => e.categoryId === cat);
     if (month) list = list.filter((e) => monthKey(e.date) === month);
-    if (status) list = list.filter((e) => statusOf(e) === status);
+    if (status === 'paid') list = list.filter((e) => statusOf(e) === 'paid');
+    if (status === 'partial') list = list.filter((e) => statusOf(e) === 'partial');
+    if (status === 'topay') list = list.filter(hasBalance);
     const words = debounced.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length) {
       list = list.filter((e) => {
@@ -104,18 +113,18 @@ export function Expenses() {
               />
             </label>
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Payment">
-              {([undefined, 'paid', 'partial', 'unpaid'] as (PaymentStatus | undefined)[]).map((s) => {
-                const active = status === s;
+              {[{ value: undefined, label: 'All' }, ...PAY_FILTERS].map((f) => {
+                const active = status === f.value;
                 return (
                   <button
-                    key={s ?? 'all'}
+                    key={f.value ?? 'all'}
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => setParam('status', s)}
+                    onClick={() => setParam('status', f.value)}
                     className={`h-10 rounded-full px-4 text-[15px] font-semibold transition-colors ${active ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-hover'}`}
                   >
-                    {s ? STATUS_LABEL[s] : 'All'}
+                    {f.label}
                   </button>
                 );
               })}
@@ -156,7 +165,7 @@ export function Expenses() {
                 Paid <b className="text-ink">{money(t.paid, currency)}</b>
               </span>
               <span>
-                To pay <b className="text-warn">{money(t.due, currency)}</b>
+                Balance to pay <b className="text-bad">{money(t.due, currency)}</b>
               </span>
             </div>
           )}

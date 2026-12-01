@@ -43,9 +43,9 @@ export function PaymentNote({ e, currency }: { e: Expense; currency: string }) {
       {money(dueOf(e), currency)} to pay
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-bad">
+    <span className="tnum inline-flex items-center gap-1 text-[13px] font-semibold text-bad">
       <CircleDashed className="h-3.5 w-3.5" aria-hidden />
-      To be paid
+      {money(dueOf(e), currency)} to pay
     </span>
   );
 }

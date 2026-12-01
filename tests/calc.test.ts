@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byStatus, dueOf, groupBy, monthlyTotals, paidOf, sortNewest, statusOf, totals } from '../src/lib/calc';
+import { dueOf, groupBy, hasBalance, monthlyTotals, paidOf, paymentSummary, sortNewest, statusOf, totals } from '../src/lib/calc';
 import { resolveRange, today } from '../src/lib/dates';
 import type { Expense } from '../src/lib/types';
 
@@ -67,11 +67,14 @@ describe('payment state', () => {
     expect(paidOf(withPaid(100, undefined, [30, 20]))).toBe(50); // first version's instalments
     expect(statusOf(withPaid(0.3, undefined, [0.1, 0.2]))).toBe('paid');
   });
-  it('groups by payment state', () => {
-    const s = byStatus([withPaid(100, 100), withPaid(200, 50), withPaid(300, 0), withPaid(50, 10)]);
+  it('"to be paid" includes the balance left on partly paid bills', () => {
+    const s = paymentSummary([withPaid(100, 100), withPaid(200, 50), withPaid(300, 0), withPaid(50, 10)]);
     expect(s.paid).toMatchObject({ count: 1, total: 100 });
     expect(s.partial).toMatchObject({ count: 2, total: 250, paid: 60, due: 190 });
-    expect(s.unpaid).toMatchObject({ count: 1, total: 300, due: 300 });
+    expect(s.toPay).toMatchObject({ count: 3, due: 490 }); // 150 + 300 + 40
+    // Only a partly paid bill: its balance still shows as to be paid
+    expect(paymentSummary([withPaid(12000, 5000)]).toPay).toMatchObject({ count: 1, due: 7000 });
+    expect(hasBalance(withPaid(100, 100))).toBe(false);
     expect(totals([withPaid(100, 100), withPaid(200, 50), withPaid(300, 0)])).toMatchObject({ total: 600, paid: 150, due: 450 });
   });
 });

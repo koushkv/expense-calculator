@@ -40,11 +40,19 @@ export function totals(list: Expense[]): Totals {
   return { total: round2(total), count: list.length, paid: round2(paid), due: round2(total - paid) };
 }
 
-/** Expenses grouped by payment state: count, total amount, amount paid and still to pay. */
-export function byStatus(list: Expense[]): Record<PaymentStatus, Totals> {
-  const out = { paid: [] as Expense[], partial: [] as Expense[], unpaid: [] as Expense[] };
-  for (const e of list) out[statusOf(e)].push(e);
-  return { paid: totals(out.paid), partial: totals(out.partial), unpaid: totals(out.unpaid) };
+/** True when something is still to be paid on this expense (nothing paid yet, or partly paid). */
+export const hasBalance = (e: Expense) => dueOf(e) > 0;
+
+/**
+ * Payment overview: fully paid bills, partly paid bills, and everything still to be paid
+ * (`toPay` includes the balance left on partly paid bills, so it is the full amount still owed).
+ */
+export function paymentSummary(list: Expense[]) {
+  return {
+    paid: totals(list.filter((e) => statusOf(e) === 'paid')),
+    partial: totals(list.filter((e) => statusOf(e) === 'partial')),
+    toPay: totals(list.filter(hasBalance)),
+  };
 }
 
 export interface Group {

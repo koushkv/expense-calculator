@@ -233,16 +233,17 @@ function ExpenseForm({ id, presetCategory }: { id?: string; presetCategory?: str
               </label>
               <AmountInput id={ids.paid} variant="field" value={paidText} onChange={setPaidText} currency={currency} label="Paid so far" error={!!paidError} />
               {amountNow && paidNow !== null && paidNow > 0 && paidNow < amountNow && (
-                <p className="tnum text-[15px] text-ink-2">
-                  Still to pay <b className="text-warn">{money(round2(amountNow - paidNow), currency)}</b>
+                <p className="tnum text-[17px] text-ink-2">
+                  Balance to pay <b className="text-bad">{money(round2(amountNow - paidNow), currency)}</b>
                 </p>
               )}
             </div>
           )}
           {payMode === 'unpaid' && amountNow ? (
-            <p className="tnum px-1 text-[15px] text-ink-2">
-              The full {money(amountNow, currency)} is still to be paid.
-            </p>
+            <div className="tnum rounded-[20px] bg-surface p-4 text-[17px] text-ink-2">
+              Balance to pay <b className="text-bad">{money(amountNow, currency)}</b>
+              <span className="block text-[15px]">Nothing paid yet. When you pay part of it, choose “Partly paid”.</span>
+            </div>
           ) : null}
         </Field>
 
@@ -329,7 +330,7 @@ function ExpenseView({ id }: { id: string }) {
   if (!e) return null;
   const status = statusOf(e);
   const rows: [string, string | undefined][] = [
-    ['Payment', status === 'partial' ? `${money(paidOf(e), currency)} paid · ${money(e.amount - paidOf(e), currency)} to pay` : STATUS_LABEL[status]],
+    ['Payment', status === 'paid' ? STATUS_LABEL.paid : `${STATUS_LABEL[status]} · balance ${money(e.amount - paidOf(e), currency)}`],
     ['Category', categories.find((c) => c.id === e.categoryId)?.name ?? 'Other'],
     ['Date', dateLong(e.date)],
     ['Paid to', e.vendorId ? vendors.find((v) => v.id === e.vendorId)?.name : undefined],

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TriangleExclamationPoint, Plus, ReceiptText, UserPlus, ChevronRight } from 'lucide-react';
 import { useCurrency, useExpenses, useLookups, useSettings } from '../lib/hooks';
-import { byStatus, filterByMonth, groupBy, monthlyTotals, sortNewest, STATUS_LABEL, totals } from '../lib/calc';
+import { filterByMonth, groupBy, monthlyTotals, paymentSummary, sortNewest, totals } from '../lib/calc';
 import { monthKey, today } from '../lib/dates';
 import { dateLong, money, monthLabel, percent, plural } from '../lib/format';
 import { StatusIcon } from '../components/ui/StatusIcon';
@@ -36,7 +36,7 @@ export function Home() {
     const thisMonth = totals(filterByMonth(expenses, monthKey(today())));
     return {
       t: totals(expenses),
-      statuses: byStatus(expenses),
+      pay: paymentSummary(expenses),
       thisMonth,
       byCat: groupBy(expenses, (e) => e.categoryId),
       months: monthlyTotals(expenses).filter((m) => m.total > 0),
@@ -44,7 +44,7 @@ export function Home() {
     };
   }, [expenses]);
 
-  const { t, statuses, thisMonth, byCat, months, recent } = data;
+  const { t, pay, thisMonth, byCat, months, recent } = data;
   const budget = settings.budget ?? 0;
   const tone = budgetTone(t.total, budget);
   const remaining = budget - t.total;
@@ -145,25 +145,40 @@ export function Home() {
         </Group>
       ) : (
         <>
-          <Group title="Payments" footer={t.due > 0 ? <>Still to pay in total: <b className="tnum text-ink">{money(t.due, currency)}</b></> : 'Everything is paid.'}>
-            {(['paid', 'partial', 'unpaid'] as const).map((st) => {
-              const g = statuses[st];
-              return (
-                <Row
-                  key={st}
-                  icon={<StatusIcon status={st} />}
-                  title={STATUS_LABEL[st]}
-                  subtitle={g.count === 0 ? 'None' : st === 'partial' ? `${plural(g.count, 'bill')} · ${money(g.paid, currency)} paid so far` : plural(g.count, 'bill')}
-                  value={
-                    <span className="tnum text-right">
-                      <span className="block font-semibold text-ink">{money(st === 'partial' ? g.due : g.total, currency)}</span>
-                      {st === 'partial' && g.count > 0 && <span className="block text-[13px]">to pay</span>}
-                    </span>
-                  }
-                  to={g.count ? `/expenses?status=${st}` : undefined}
-                />
-              );
-            })}
+          <Group title="Payments" footer={<>Paid so far <b className="tnum text-ink">{money(t.paid, currency)}</b></>}>
+            <Row
+              icon={<StatusIcon status="paid" />}
+              title="Paid"
+              subtitle={pay.paid.count ? plural(pay.paid.count, 'bill') : 'None yet'}
+              value={<span className="tnum font-semibold text-ink">{money(pay.paid.total, currency)}</span>}
+              to={pay.paid.count ? '/expenses?status=paid' : undefined}
+            />
+            <Row
+              icon={<StatusIcon status="partial" />}
+              title="Partly paid"
+              subtitle={pay.partial.count ? `${plural(pay.partial.count, 'bill')} · ${money(pay.partial.paid, currency)} paid` : 'None'}
+              value={
+                pay.partial.count ? (
+                  <span className="tnum text-right">
+                    <span className="block font-semibold text-ink">{money(pay.partial.due, currency)}</span>
+                    <span className="block text-[13px]">balance</span>
+                  </span>
+                ) : undefined
+              }
+              to={pay.partial.count ? '/expenses?status=partial' : undefined}
+            />
+            <Row
+              icon={<StatusIcon status="unpaid" />}
+              title="To be paid"
+              subtitle={pay.toPay.count ? `Balance on ${plural(pay.toPay.count, 'bill')}` : 'Nothing to pay'}
+              value={
+                <span className="tnum text-right">
+                  <span className={`block font-semibold ${pay.toPay.due > 0 ? 'text-bad' : 'text-ink'}`}>{money(pay.toPay.due, currency)}</span>
+                  {pay.toPay.due > 0 && <span className="block text-[13px]">balance</span>}
+                </span>
+              }
+              to={pay.toPay.count ? '/expenses?status=topay' : undefined}
+            />
           </Group>
 
           <section>
