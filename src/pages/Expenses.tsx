@@ -6,6 +6,7 @@ import { sortNewest, totals } from '../lib/calc';
 import { monthKey } from '../lib/dates';
 import { money, monthLabel, plural } from '../lib/format';
 import { openNewExpense } from '../lib/ui';
+import { canEdit, useSync } from '../lib/sync';
 import type { Expense } from '../lib/types';
 import { Group, PageTitle, Empty } from '../components/ui/List';
 import { Button } from '../components/ui/Button';
@@ -25,6 +26,7 @@ export function Expenses() {
   const debounced = useDebounced(query, 150);
   const cat = params.get('cat') ?? '';
   const month = params.get('month') ?? '';
+  const editable = canEdit(useSync((s) => s.user));
 
   const setParam = (key: string, value?: string) => {
     const p = new URLSearchParams(params);
@@ -40,7 +42,7 @@ export function Expenses() {
     const words = debounced.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length) {
       list = list.filter((e) => {
-        const hay = [e.title, e.notes, look.category.get(e.categoryId)?.name, e.vendorId ? look.vendor.get(e.vendorId)?.name : '', String(e.amount)].join(' ').toLowerCase();
+        const hay = [e.title, e.notes, e.addedBy, look.category.get(e.categoryId)?.name, e.vendorId ? look.vendor.get(e.vendorId)?.name : '', String(e.amount)].join(' ').toLowerCase();
         return words.every((w) => hay.includes(w));
       });
     }
@@ -72,11 +74,13 @@ export function Expenses() {
           <Empty
             icon={<ReceiptText className="h-7 w-7" />}
             title="No expenses yet"
-            message="Expenses you add will be listed here, newest first."
+            message="Expenses will be listed here, newest first."
             action={
-              <Button variant="primary" size="lg" icon={<Plus className="h-5 w-5" />} onClick={() => openNewExpense()}>
-                Add Expense
-              </Button>
+              editable && (
+                <Button variant="primary" size="lg" icon={<Plus className="h-5 w-5" />} onClick={() => openNewExpense()}>
+                  Add Expense
+                </Button>
+              )
             }
           />
         </Group>

@@ -1,6 +1,7 @@
 /** Minimal in-memory stand-in for the Upstash Redis REST API (only the commands the app uses). */
 export function createFakeRedis() {
   const store = new Map<string, string>();
+  const sets = new Map<string, Set<string>>();
   let failNext = 0;
 
   function exec(cmd: string[]): unknown {
@@ -8,20 +9,42 @@ export function createFakeRedis() {
     switch (name.toUpperCase()) {
       case 'GET':
         return store.get(args[0]) ?? null;
-      case 'SET':
-        store.set(args[0], args[1]);
+      case 'SET': {
+        const [key, value, ...opts] = args;
+        const up = opts.map((o) => o.toUpperCase());
+        if (up.includes('NX') && (store.has(key) || sets.has(key))) return null;
+        store.set(key, value);
         return 'OK';
+      }
       case 'MGET':
         return args.map((k) => store.get(k) ?? null);
-      case 'DEL':
-        return store.delete(args[0]) ? 1 : 0;
+      case 'DEL': {
+        let n = 0;
+        for (const k of args) n += Number(store.delete(k)) + Number(sets.delete(k));
+        return n;
+      }
       case 'INCR': {
         const v = Number(store.get(args[0]) ?? 0) + 1;
         store.set(args[0], String(v));
         return v;
       }
       case 'EXPIRE':
-        return 1;
+        return store.has(args[0]) || sets.has(args[0]) ? 1 : 0;
+      case 'SADD': {
+        const s = sets.get(args[0]) ?? new Set<string>();
+        sets.set(args[0], s);
+        let n = 0;
+        for (const m of args.slice(1)) if (!s.has(m)) (s.add(m), n++);
+        return n;
+      }
+      case 'SREM': {
+        const s = sets.get(args[0]);
+        let n = 0;
+        for (const m of args.slice(1)) if (s?.delete(m)) n++;
+        return n;
+      }
+      case 'SMEMBERS':
+        return [...(sets.get(args[0]) ?? [])];
       case 'EVAL': {
         // Emulates the compare-and-set script in api/sync.ts
         const [, , docKey, revKey, baseRev, doc] = args;
@@ -51,6 +74,7 @@ export function createFakeRedis() {
 
   return {
     store,
+    sets,
     fetch: fetchImpl,
     exec,
     failNextRequests(n: number) {

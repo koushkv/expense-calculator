@@ -5,8 +5,8 @@ import { closeEditor, useUI } from '../lib/ui';
 import { setPrefs, usePrefs } from '../lib/prefs';
 import { isValidISODate, today } from '../lib/dates';
 import { evaluate, round2 } from '../lib/expr';
-import { dateFriendly, money } from '../lib/format';
-import { removeReceipt } from '../lib/sync';
+import { dateFriendly, dateLong, money } from '../lib/format';
+import { canEdit, removeReceipt, useSync } from '../lib/sync';
 import { Sheet } from './ui/Sheet';
 import { Button } from './ui/Button';
 import { Field, Input, useFieldId } from './ui/Field';
@@ -33,6 +33,8 @@ function ExpenseForm({ id, presetCategory }: { id?: string; presetCategory?: str
   const vendors = useVendors();
   const expenses = useExpenses();
   const lastCategoryId = usePrefs((s) => s.lastCategoryId);
+  const user = useSync((s) => s.user);
+  const readOnly = !canEdit(user);
   const editing = !!existing;
   const vendorNameOf = (vid?: string) => (vid ? (vendors.find((v) => v.id === vid)?.name ?? '') : '');
 
@@ -113,7 +115,7 @@ function ExpenseForm({ id, presetCategory }: { id?: string; presetCategory?: str
       store.updateExpense(existing.id, { ...input, payments: existing.payments ?? [] });
       toast('Saved');
     } else {
-      const created = store.addExpense({ ...input, payments: [] });
+      const created = store.addExpense({ ...input, payments: [], ...(user ? { addedBy: user.name } : {}) });
       toast(`Saved ${money(created.amount, currency)}`, { action: { label: 'Undo', onClick: () => useStore.getState().deleteExpense(created.id) } });
     }
     closeEditor();
@@ -126,6 +128,8 @@ function ExpenseForm({ id, presetCategory }: { id?: string; presetCategory?: str
     closeEditor();
     toast('Expense deleted', { action: { label: 'Undo', onClick: () => useStore.getState().restoreExpense(existing.id) } });
   };
+
+  if (readOnly && existing) return <ExpenseView id={existing.id} />;
 
   return (
     <Sheet
@@ -249,6 +253,11 @@ function ExpenseForm({ id, presetCategory }: { id?: string; presetCategory?: str
           />
         </Field>
 
+        {existing?.addedBy && (
+          <p className="text-center text-[15px] text-ink-2">
+            Added by {existing.addedBy} · {dateLong(new Date(existing.createdAt).toISOString().slice(0, 10))}
+          </p>
+        )}
         {editing && (
           <Button variant="danger" size="lg" block onClick={() => void remove()}>
             Delete Expense
@@ -256,6 +265,47 @@ function ExpenseForm({ id, presetCategory }: { id?: string; presetCategory?: str
         )}
         <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
       </form>
+    </Sheet>
+  );
+}
+
+/** Read-only details, for people who can only view. */
+function ExpenseView({ id }: { id: string }) {
+  const e = useStore((s) => s.data.expenses.find((x) => x.id === id));
+  const currency = useCurrency();
+  const categories = useCategories();
+  const vendors = useVendors();
+  if (!e) return null;
+  const rows: [string, string | undefined][] = [
+    ['Category', categories.find((c) => c.id === e.categoryId)?.name ?? 'Other'],
+    ['Date', dateLong(e.date)],
+    ['Paid to', e.vendorId ? vendors.find((v) => v.id === e.vendorId)?.name : undefined],
+    ['Note', e.notes],
+    ['Added by', e.addedBy],
+  ];
+  return (
+    <Sheet open onClose={closeEditor} title="Expense" closeLabel="Done">
+      <div className="space-y-5">
+        <div className="rounded-[20px] bg-surface px-4 py-6 text-center">
+          <div className="font-rounded text-[44px] font-bold leading-tight text-ink">{money(e.amount, currency)}</div>
+          <div className="mt-1 text-[17px] text-ink-2">{e.title}</div>
+        </div>
+        <div className="overflow-hidden rounded-[20px] bg-surface">
+          {rows
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k} className={rowCls}>
+                <span className="w-24 shrink-0 text-[17px] text-ink">{k}</span>
+                <span className="min-w-0 flex-1 py-3 text-right text-[17px] text-ink-2">{v}</span>
+              </div>
+            ))}
+        </div>
+        {(e.receiptIds?.length ?? 0) > 0 && (
+          <Field label="Bill photo">
+            <ReceiptPicker ids={e.receiptIds!} readOnly />
+          </Field>
+        )}
+      </div>
     </Sheet>
   );
 }

@@ -82,7 +82,7 @@ function ViewerBody({ id }: { id: string }) {
   );
 }
 
-export function ReceiptPicker({ ids, onAdd, onRemove }: { ids: string[]; onAdd: (id: string) => void; onRemove: (id: string) => void }) {
+export function ReceiptPicker({ ids, onAdd, onRemove, readOnly }: { ids: string[]; onAdd?: (id: string) => void; onRemove?: (id: string) => void; readOnly?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<string>();
@@ -93,7 +93,7 @@ export function ReceiptPicker({ ids, onAdd, onRemove }: { ids: string[]; onAdd: 
     try {
       for (const f of Array.from(files)) {
         if (!f.type.startsWith('image/')) continue;
-        onAdd(await addReceipt(f));
+        onAdd?.(await addReceipt(f));
       }
     } catch {
       toast('Could not add that photo. Please try another one.', { tone: 'error' });
@@ -106,9 +106,9 @@ export function ReceiptPicker({ ids, onAdd, onRemove }: { ids: string[]; onAdd: 
   return (
     <div className="flex flex-wrap items-center gap-3 pt-1">
       {ids.map((id) => (
-        <ReceiptThumb key={id} id={id} onOpen={() => setViewing(id)} onRemove={() => onRemove(id)} />
+        <ReceiptThumb key={id} id={id} onOpen={() => setViewing(id)} onRemove={readOnly ? undefined : () => onRemove?.(id)} />
       ))}
-      <button
+      {!readOnly && <button
         type="button"
         onClick={() => input.current?.click()}
         disabled={busy}
@@ -116,7 +116,7 @@ export function ReceiptPicker({ ids, onAdd, onRemove }: { ids: string[]; onAdd: 
       >
         {busy ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Camera className="h-5 w-5" />}
         {busy ? 'Adding…' : 'Photo'}
-      </button>
+      </button>}
       <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(e) => pick(e.target.files)} />
       <ReceiptViewer id={viewing} onClose={() => setViewing(undefined)} />
     </div>

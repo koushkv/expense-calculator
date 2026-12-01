@@ -24,7 +24,7 @@ export function toCsv(rows: unknown[][]): string {
 export function expensesToCsv(list: Expense[], data: AppData): string {
   const cat = new Map(data.categories.map((c) => [c.id, c.name]));
   const vendor = new Map(data.vendors.map((v) => [v.id, v.name]));
-  const header = ['Date', 'Item', 'Category', 'Paid to', 'Amount', 'Notes'];
+  const header = ['Date', 'Item', 'Category', 'Paid to', 'Amount', 'Notes', 'Added by'];
   const rows = list.map((e) => [
     e.date,
     e.title,
@@ -32,9 +32,10 @@ export function expensesToCsv(list: Expense[], data: AppData): string {
     e.vendorId ? (vendor.get(e.vendorId) ?? '') : '',
     e.amount,
     e.notes ?? '',
+    e.addedBy ?? '',
   ]);
   const total = list.reduce((s, e) => s + e.amount, 0);
-  return toCsv([header, ...rows, [], ['', 'Total', '', '', Math.round(total * 100) / 100, '']]);
+  return toCsv([header, ...rows, [], ['', 'Total', '', '', Math.round(total * 100) / 100, '', '']]);
 }
 
 export function downloadFile(name: string, content: BlobPart, type: string) {

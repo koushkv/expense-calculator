@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { AppData, Category, ColorKey, Expense, Settings, Vendor } from './types';
+import type { CategoryTemplate, TemplateCategory } from './templates';
 import { emptyData, MISC_CATEGORY_ID } from './defaults';
 import { fingerprint, mergeCollection, mergeData, normalizeData } from './merge';
 import { uid } from './id';
@@ -26,6 +27,12 @@ interface State {
   /** Find a category by name (any case) or create it with a fitting icon. */
   addCategory(name: string): Category;
   deleteCategory(id: string, moveTo: string): void;
+  /** Swap unused categories for a template's (used ones and "Other" are kept). */
+  applyTemplate(t: CategoryTemplate): void;
+  /** Add categories that don't exist yet (matched by id or name). */
+  addCategories(list: TemplateCategory[]): number;
+  /** Forget everything on this device (after logging out; the account keeps the data). */
+  clearDevice(): void;
   saveVendor(v: Partial<Vendor> & { name: string }): Vendor;
   ensureVendor(name: string): string | undefined;
 
@@ -135,6 +142,44 @@ export const useStore = create<State>((set, get) => {
         categories: d.categories.map((c) => (c.id === id ? { ...c, deleted: true, updatedAt: t } : c)),
         expenses: d.expenses.map((e) => (e.categoryId === id && !e.deleted ? { ...e, categoryId: target, updatedAt: t } : e)),
       }));
+    },
+
+    applyTemplate(t) {
+      const ts = now();
+      commit((d) => {
+        const used = new Set(d.expenses.filter((e) => !e.deleted).map((e) => e.categoryId));
+        const fresh = t.categories.map((c, i) => {
+          const prev = d.categories.find((x) => x.id === c.id);
+          const rec: Category = { ...prev, ...c, createdAt: ts + i, updatedAt: ts };
+          delete rec.deleted;
+          if (prev?.budget) rec.budget = prev.budget;
+          return rec;
+        });
+        const ids = new Set(fresh.map((c) => c.id));
+        const rest = d.categories
+          .filter((c) => !ids.has(c.id))
+          .map((c) => (!c.deleted && !used.has(c.id) && c.id !== MISC_CATEGORY_ID ? { ...c, deleted: true, updatedAt: ts } : c));
+        return { ...d, categories: [...fresh, ...rest] };
+      });
+    },
+
+    addCategories(list) {
+      const alive = get().data.categories.filter((c) => !c.deleted);
+      const missing = list.filter((c) => !alive.some((a) => a.id === c.id || a.name.trim().toLowerCase() === c.name.toLowerCase()));
+      if (!missing.length) return 0;
+      const ts = now();
+      commit((d) => ({
+        ...d,
+        categories: mergeCollection(
+          d.categories,
+          missing.map((c, i) => ({ ...c, createdAt: ts + i, updatedAt: ts })),
+        ),
+      }));
+      return missing.length;
+    },
+
+    clearDevice() {
+      set({ data: emptyData(), changeCounter: 0 });
     },
 
     saveVendor(v) {

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+
 import {
-  Pencil, Wallet, Coins, Plus, Share2, Printer, FileSpreadsheet, Download, Upload, FileUp, Cloud, Smartphone, Trash, RefreshCw, KeyRound, CircleCheck, Share,
+  Pencil, Wallet, Coins, Plus, Share2, Printer, FileSpreadsheet, Download, Upload, FileUp, Smartphone, Trash, RefreshCw, KeyRound, Share, Users, LogOut, Sparkles, Cloud,
   type LucideIcon,
 } from 'lucide-react';
 import { useCategories, useCurrency, useExpenses, useSettings } from '../lib/hooks';
@@ -9,7 +10,9 @@ import { useStore } from '../lib/store';
 import { setPrefs, usePrefs, type ThemePref } from '../lib/prefs';
 import { CURRENCIES, money, plural, timeAgo } from '../lib/format';
 import { CATEGORY_COLORS, CATEGORY_ICONS, categoryColor } from '../lib/icons';
-import { connect, disconnect, syncNow, useSync } from '../lib/sync';
+import { admin, canEdit, changePassword, logout, syncNow, useSync } from '../lib/sync';
+import { templateFor } from '../lib/templates';
+import { ROLE_LABEL } from '../components/Layout';
 import { createBackup, readBackup } from '../lib/backup';
 import { csvTemplate, defaultDateOrder, downloadFile, expensesToCsv, importExpensesCsv, safeFileName, type CsvImportResult, type DateOrder } from '../lib/csv';
 import { summaryText } from '../lib/summary';
@@ -19,7 +22,7 @@ import { groupBy } from '../lib/calc';
 import type { AppData, Category, ColorKey } from '../lib/types';
 import { Group, PageTitle, Row } from '../components/ui/List';
 import { Button } from '../components/ui/Button';
-import { Field, Input, Segmented, Select, useFieldId } from '../components/ui/Field';
+import { Field, Input, PasswordInput, Segmented, Select, useFieldId } from '../components/ui/Field';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { Sheet } from '../components/ui/Sheet';
 import { BudgetSheet } from '../components/BudgetSheet';
@@ -35,7 +38,7 @@ function SIcon({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
   );
 }
 
-type SheetKind = 'name' | 'budget' | 'sync' | 'install' | 'restore' | 'csv' | { cat?: Category };
+type SheetKind = 'name' | 'budget' | 'local' | 'password' | 'install' | 'restore' | 'csv' | { cat?: Category };
 
 export function Settings() {
   const { hash } = useLocation();
@@ -45,7 +48,21 @@ export function Settings() {
   const expenses = useExpenses();
   const theme = usePrefs((s) => s.theme);
   const sync = useSync();
+  const user = sync.user;
+  const editable = canEdit(user);
+  const isAdmin = !user || user.role === 'admin';
   const installed = useInstall((s) => s.installed);
+  const [pendingCount, setPendingCount] = useState(0);
+  const template = templateFor(settings.projectName);
+  const suggestions = template.categories.filter((t) => !categories.some((c) => c.id === t.id || c.name.trim().toLowerCase() === t.name.toLowerCase()));
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    admin
+      .list()
+      .then((r) => setPendingCount(r.users.filter((u) => u.status === 'pending').length))
+      .catch(() => undefined);
+  }, [user?.role]);
   const [sheet, setSheet] = useState<SheetKind>();
   const [restore, setRestore] = useState<{ data: AppData; photos: number }>();
   const [csv, setCsv] = useState<{ text: string; order: DateOrder; result: CsvImportResult }>();
@@ -54,7 +71,6 @@ export function Settings() {
   const curId = useFieldId();
 
   useEffect(() => {
-    if (hash === '#sync') setSheet('sync');
     if (hash === '#import') setTimeout(() => csvInput.current?.click(), 0);
   }, [hash]);
 
@@ -110,15 +126,63 @@ export function Settings() {
     if (csvInput.current) csvInput.current.value = '';
   };
 
-  const syncValue = sync.connected ? (sync.status === 'idle' ? 'On' : sync.status === 'syncing' ? 'Syncing…' : 'Check') : sync.available ? 'Off' : 'Not set up';
+  const saveState = sync.status === 'syncing' ? 'Saving…' : sync.status === 'idle' ? 'All saved' : sync.status === 'offline' ? 'Offline – will save later' : 'Not saved yet';
+
+  const doLogout = async () => {
+    if (!(await confirm({ title: 'Log out?', message: 'The expenses stay safe in the family account. Log in again to see them.', confirmLabel: 'Log Out' }))) return;
+    const r = await logout();
+    if (r.ok) return;
+    const force = await confirm({
+      title: 'Some changes are not saved yet',
+      message: 'This device could not reach the account (no internet?). If you log out now, the latest changes made on this device will be lost.',
+      confirmLabel: 'Log Out Anyway',
+      cancelLabel: 'Stay Logged In',
+      danger: true,
+    });
+    if (force) await logout(true);
+  };
 
   return (
     <div className="space-y-8">
       <PageTitle title="Settings" />
 
+      {user ? (
+        <Group title="Account">
+          <Row
+            icon={<span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-[17px] font-semibold text-brand-ink">{user.name.charAt(0).toUpperCase()}</span>}
+            title={user.name}
+            subtitle={`@${user.username} · ${ROLE_LABEL[user.role]}`}
+            chevron={false}
+          />
+          <Row
+            icon={<SIcon icon={sync.status === 'syncing' ? RefreshCw : Cloud} color={sync.status === 'idle' || sync.status === 'syncing' ? '#32ade6' : '#ff9500'} />}
+            title="Shared with the family"
+            subtitle={sync.lastSyncAt ? `${saveState} · ${timeAgo(sync.lastSyncAt)}` : saveState}
+            value={<span className="text-[15px] text-brand-ink">Refresh</span>}
+            onClick={() => void syncNow()}
+            chevron={false}
+          />
+          {user.role === 'admin' && (
+            <Row
+              icon={<SIcon icon={Users} color="#5856d6" />}
+              title="People & access"
+              subtitle="Who can log in, and what they can do"
+              value={pendingCount ? <span className="rounded-full bg-bad px-2 py-0.5 text-[13px] font-semibold text-white">{pendingCount} new</span> : undefined}
+              to="/people"
+            />
+          )}
+          <Row icon={<SIcon icon={KeyRound} color="#8e8e93" />} title="Change password" onClick={() => setSheet('password')} />
+          <Row icon={<SIcon icon={LogOut} color="#ff3b30" />} title="Log Out" danger onClick={() => void doLogout()} />
+        </Group>
+      ) : (
+        <Group title="Family account">
+          <Row icon={<SIcon icon={Users} color="#5856d6" />} title="Share with the family" subtitle="Everyone logs in and sees the same expenses" onClick={() => setSheet('local')} />
+        </Group>
+      )}
+
       <Group title="Project">
-        <Row icon={<SIcon icon={Pencil} color="#007aff" />} title="Name" value={<span className="block max-w-[11rem] truncate">{settings.projectName}</span>} onClick={() => setSheet('name')} />
-        <Row icon={<SIcon icon={Wallet} color="#34c759" />} title="Total budget" value={settings.budget ? money(settings.budget, currency) : 'Not set'} onClick={() => setSheet('budget')} />
+        <Row icon={<SIcon icon={Pencil} color="#007aff" />} title="Name" value={<span className="block max-w-[11rem] truncate">{settings.projectName}</span>} onClick={editable ? () => setSheet('name') : undefined} />
+        <Row icon={<SIcon icon={Wallet} color="#34c759" />} title="Total budget" value={settings.budget ? money(settings.budget, currency) : 'Not set'} onClick={editable ? () => setSheet('budget') : undefined} />
         <label htmlFor={curId} className="group/row flex w-full cursor-pointer items-center gap-3 pl-4 hover:bg-hover">
           <SIcon icon={Coins} color="#ff9500" />
           <span className="flex min-h-[56px] min-w-0 flex-1 items-center gap-3 py-2.5 pr-4">
@@ -126,6 +190,7 @@ export function Settings() {
             <select
               id={curId}
               value={settings.currency}
+              disabled={!editable}
               onChange={(e) => useStore.getState().updateSettings({ currency: e.target.value })}
               className="min-w-0 flex-1 cursor-pointer appearance-none truncate bg-transparent text-right text-[17px] text-ink-2 outline-none [text-align-last:right]"
             >
@@ -139,7 +204,7 @@ export function Settings() {
         </label>
       </Group>
 
-      <Group title="Categories" footer="Tap a category to rename it or change its icon. You can also add one while entering an expense.">
+      <Group title="Categories" footer={editable ? 'Tap a category to rename it or change its icon. You can also add one while entering an expense.' : undefined}>
         {categories.map((c) => {
           const g = spent.get(c.id);
           return (
@@ -148,11 +213,23 @@ export function Settings() {
               icon={<CategoryIcon category={c} size="sm" />}
               title={c.name}
               value={g ? <span className="tnum text-[15px]">{money(g.total, currency)}</span> : undefined}
-              onClick={() => setSheet({ cat: c })}
+              onClick={editable ? () => setSheet({ cat: c }) : undefined}
             />
           );
         })}
-        <Row icon={<SIcon icon={Plus} color="#8e8e93" />} title={<span className="text-brand-ink">Add Category</span>} onClick={() => setSheet({})} chevron={false} />
+        {editable && suggestions.length > 0 && (
+          <Row
+            icon={<SIcon icon={Sparkles} color="#af52de" />}
+            title={<span className="text-brand-ink">Add suggested categories</span>}
+            subtitle={`For ${template.label}: ${suggestions.map((c) => c.name).join(', ')}`}
+            onClick={() => {
+              const n = useStore.getState().addCategories(suggestions);
+              toast(`${plural(n, 'category', 'categories')} added`);
+            }}
+            chevron={false}
+          />
+        )}
+        {editable && <Row icon={<SIcon icon={Plus} color="#8e8e93" />} title={<span className="text-brand-ink">Add Category</span>} onClick={() => setSheet({})} chevron={false} />}
       </Group>
 
       <Group title="Share & Export">
@@ -166,17 +243,17 @@ export function Settings() {
         />
       </Group>
 
-      <Group title="Backup" footer="Your data is saved on this device. Download a backup now and then to be safe.">
+      <Group title="Backup" footer={user ? 'Your expenses are saved in the family account. A backup file is an extra copy.' : 'Your data is saved on this device. Download a backup now and then to be safe.'}>
         <Row icon={<SIcon icon={Download} color="#007aff" />} title="Download backup" subtitle="Everything, including bill photos" onClick={() => void downloadBackup()} />
-        <Row icon={<SIcon icon={Upload} color="#007aff" />} title="Restore from backup" onClick={() => backupInput.current?.click()} />
-        <Row icon={<SIcon icon={FileUp} color="#1a7f37" />} title="Import from Excel" subtitle="A sheet saved as CSV with Date and Amount" onClick={() => csvInput.current?.click()} />
+        {isAdmin && <Row icon={<SIcon icon={Upload} color="#007aff" />} title="Restore from backup" onClick={() => backupInput.current?.click()} />}
+        {editable && <Row icon={<SIcon icon={FileUp} color="#1a7f37" />} title="Import from Excel" subtitle="A sheet saved as CSV with Date and Amount" onClick={() => csvInput.current?.click()} />}
       </Group>
 
-      <Group title="Devices">
-        <div id="sync" className="scroll-mt-24" />
-        <Row icon={<SIcon icon={Cloud} color="#32ade6" />} title="Phone & computer" subtitle={sync.connected && sync.lastSyncAt ? `Synced ${timeAgo(sync.lastSyncAt)}` : undefined} value={syncValue} onClick={() => setSheet('sync')} />
-        {!installed && <Row icon={<SIcon icon={Smartphone} color="#ff2d55" />} title="Install as an app" onClick={() => setSheet('install')} />}
-      </Group>
+      {!installed && (
+        <Group>
+          <Row icon={<SIcon icon={Smartphone} color="#ff2d55" />} title="Install as an app" subtitle="Open it from the home screen, like any app" onClick={() => setSheet('install')} />
+        </Group>
+      )}
 
       <Group title="Appearance">
         <div className="p-3">
@@ -193,6 +270,7 @@ export function Settings() {
         </div>
       </Group>
 
+      {isAdmin && (
       <Group>
         <Row
           icon={<SIcon icon={Trash} color="#ff3b30" />}
@@ -201,7 +279,7 @@ export function Settings() {
           onClick={async () => {
             const ok = await confirm({
               title: 'Delete all data?',
-              message: <>Every expense will be removed{sync.connected ? <b> on all your devices</b> : ''}. Download a backup first if you might need it.</>,
+              message: <>Every expense will be removed{user ? <b> for everyone in the family account</b> : ''}. Download a backup first if you might need it.</>,
               confirmLabel: 'Delete Everything',
               danger: true,
             });
@@ -211,6 +289,7 @@ export function Settings() {
           }}
         />
       </Group>
+      )}
 
       <p className="pb-2 text-center text-[13px] text-ink-3">Expense Calculator {__APP_VERSION__}</p>
 
@@ -219,9 +298,10 @@ export function Settings() {
 
       {sheet === 'name' && <NameSheet onClose={() => setSheet(undefined)} />}
       {sheet === 'budget' && <BudgetSheet onClose={() => setSheet(undefined)} />}
-      {sheet === 'sync' && <SyncSheet onClose={() => setSheet(undefined)} />}
+      {sheet === 'local' && <LocalModeSheet onClose={() => setSheet(undefined)} />}
+      {sheet === 'password' && <PasswordSheet onClose={() => setSheet(undefined)} />}
       {sheet === 'install' && <InstallSheet onClose={() => setSheet(undefined)} />}
-      {sheet === 'restore' && restore && <RestoreSheet restore={restore} onClose={() => setSheet(undefined)} />}
+      {sheet === 'restore' && restore && <RestoreSheet restore={restore} canReplace={isAdmin} onClose={() => setSheet(undefined)} />}
       {sheet === 'csv' && csv && <CsvSheet csv={csv} setCsv={setCsv} onClose={() => setSheet(undefined)} />}
       {typeof sheet === 'object' && <CategoryEditor cat={sheet.cat} count={sheet.cat ? (spent.get(sheet.cat.id)?.count ?? 0) : 0} onClose={() => setSheet(undefined)} />}
     </div>
@@ -376,85 +456,62 @@ function CategoryEditor({ cat, count, onClose }: { cat?: Category; count: number
 
 // ---- Sync, install -----------------------------------------------------------------------
 
-function SyncSheet({ onClose }: { onClose: () => void }) {
-  const { available, connected, status, lastSyncAt, error } = useSync();
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string>();
-
-  const doConnect = async () => {
-    setBusy(true);
-    setErr(undefined);
-    const r = await connect(code);
-    setBusy(false);
-    if (r.ok) {
-      setCode('');
-      toast('This device is now synced');
-    } else setErr(r.error);
-  };
-
-  let body: ReactNode;
-  if (available === null && !connected) body = <p className="text-center text-ink-2">Checking…</p>;
-  else if (!available && !connected)
-    body = (
+function LocalModeSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet open onClose={onClose} size="sm" title="Family Account" closeLabel="Done">
       <div className="space-y-3 text-[17px] text-ink-2">
         <p className="font-semibold text-ink">Not switched on for this website yet.</p>
         <p>Right now everything is saved on this device and works without internet.</p>
-        <p>To see the same expenses on the phone and the computer, the person who set up this website can switch on sync in a few minutes (see “Sync across devices” in the README).</p>
+        <p>
+          To let family members log in and see the same expenses, the person who set up this website switches on cloud storage (a free, five-minute step described under
+          “Family accounts” in the README). Your expenses on this device are kept and move into the account at the first login.
+        </p>
       </div>
-    );
-  else if (connected && status !== 'unauthorized')
-    body = (
-      <div className="space-y-5">
-        <div className="flex flex-col items-center gap-2 rounded-[20px] bg-surface p-6 text-center">
-          {status === 'syncing' ? <RefreshCw className="h-9 w-9 animate-spin text-brand-ink" /> : status === 'idle' ? <CircleCheck className="h-9 w-9 text-good" /> : <Cloud className="h-9 w-9 text-warn" />}
-          <p className="text-[20px] font-semibold text-ink">
-            {status === 'syncing' ? 'Syncing…' : status === 'idle' ? 'This device is synced' : status === 'offline' ? 'Offline' : 'Could not reach the cloud'}
-          </p>
-          <p className="text-[17px] text-ink-2">
-            {status === 'offline' ? 'Changes will sync when back online.' : lastSyncAt ? `Last synced ${timeAgo(lastSyncAt)}` : ''}
-            {error && status === 'error' ? ` ${error}` : ''}
-          </p>
-        </div>
-        <Button size="lg" block icon={<RefreshCw className="h-5 w-5" />} onClick={() => void syncNow()} disabled={status === 'syncing'}>
-          Sync Now
+    </Sheet>
+  );
+}
+
+function PasswordSheet({ onClose }: { onClose: () => void }) {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const ids = { cur: useFieldId(), next: useFieldId() };
+  const save = async () => {
+    setBusy(true);
+    const r = await changePassword(current, next);
+    setBusy(false);
+    if (r.ok) {
+      toast('Password changed. Other devices will need to log in again.');
+      onClose();
+    } else setError(r.error);
+  };
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      size="sm"
+      title="Change Password"
+      footer={
+        <Button variant="primary" size="lg" block disabled={busy || !current || next.length < 8} onClick={() => void save()}>
+          Change Password
         </Button>
-        <Button
-          size="lg"
-          block
-          variant="plain"
-          onClick={async () => {
-            if (await confirm({ title: 'Stop syncing this device?', message: 'Your data stays on this device. You can connect again with the passcode.', confirmLabel: 'Stop Syncing' })) disconnect();
-          }}
-        >
-          Stop Syncing on This Device
-        </Button>
-      </div>
-    );
-  else
-    body = (
+      }
+    >
       <form
-        className="space-y-4"
+        className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
-          void doConnect();
+          void save();
         }}
       >
-        <p className="text-[17px] text-ink-2">
-          {status === 'unauthorized' ? 'The passcode was changed. Enter the new passcode to keep syncing.' : 'Enter the passcode once to see the same expenses on this device and your others.'}
-        </p>
-        <Field error={err}>
-          <Input type="password" autoComplete="current-password" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Passcode" aria-label="Passcode" className="bg-surface" autoFocus />
+        <Field label="Current password" htmlFor={ids.cur}>
+          <PasswordInput id={ids.cur} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" className="bg-surface" autoFocus />
         </Field>
-        <Button type="submit" variant="primary" size="lg" block disabled={busy || !code.trim()} icon={busy ? <RefreshCw className="h-5 w-5 animate-spin" /> : <KeyRound className="h-5 w-5" />}>
-          Connect
-        </Button>
+        <Field label="New password" htmlFor={ids.next} hint="At least 8 characters." error={error}>
+          <PasswordInput id={ids.next} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" className="bg-surface" />
+        </Field>
       </form>
-    );
-
-  return (
-    <Sheet open onClose={onClose} size="sm" title="Phone & Computer" closeLabel="Done">
-      {body}
     </Sheet>
   );
 }
@@ -485,7 +542,7 @@ function InstallSheet({ onClose }: { onClose: () => void }) {
 
 // ---- Restore / import --------------------------------------------------------------------
 
-function RestoreSheet({ restore, onClose }: { restore: { data: AppData; photos: number }; onClose: () => void }) {
+function RestoreSheet({ restore, canReplace, onClose }: { restore: { data: AppData; photos: number }; canReplace: boolean; onClose: () => void }) {
   return (
     <Sheet
       open
@@ -506,7 +563,7 @@ function RestoreSheet({ restore, onClose }: { restore: { data: AppData; photos: 
           >
             Add to My Data
           </Button>
-          <Button
+          {canReplace && <Button
             variant="danger"
             size="lg"
             block
@@ -518,7 +575,7 @@ function RestoreSheet({ restore, onClose }: { restore: { data: AppData; photos: 
             }}
           >
             Replace My Data
-          </Button>
+          </Button>}
         </div>
       }
     >

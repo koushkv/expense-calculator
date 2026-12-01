@@ -34,6 +34,8 @@ export interface Expense extends Rec {
   rate?: number;
   notes?: string;
   receiptIds?: ID[];
+  /** Name of the person who entered it (when using accounts). */
+  addedBy?: string;
   /** Money actually paid against this expense (can be several instalments). */
   payments: Payment[];
 }

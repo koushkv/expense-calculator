@@ -4,7 +4,9 @@ import { House, List, Settings, Plus, CloudCheck, CloudOff, RefreshCw } from 'lu
 import { useSettings } from '../lib/hooks';
 import { openNewExpense, useUI } from '../lib/ui';
 import { useStore } from '../lib/store';
-import { useSync } from '../lib/sync';
+import { canEdit, useSync } from '../lib/sync';
+
+export const ROLE_LABEL = { admin: 'Administrator', member: 'Member', viewer: 'Can view only' } as const;
 import { Logo } from './Logo';
 
 const TABS = [
@@ -13,9 +15,10 @@ const TABS = [
   { to: '/settings', label: 'Settings', Icon: Settings },
 ];
 
-function useShortcuts() {
+function useShortcuts(editable: boolean) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!editable) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
@@ -34,17 +37,17 @@ function useShortcuts() {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [editable]);
 }
 
-/** Small cloud status, only shown when sync is switched on. */
+/** Small cloud status, only shown when logged in. */
 function SyncStatus() {
-  const { connected, status } = useSync();
-  if (!connected) return null;
+  const { user, status } = useSync();
+  if (!user) return null;
   const Icon = status === 'syncing' || status === 'checking' ? RefreshCw : status === 'idle' ? CloudCheck : CloudOff;
-  const label = status === 'syncing' ? 'Syncing' : status === 'idle' ? 'Synced' : status === 'offline' ? 'Offline' : 'Sync problem';
+  const label = status === 'syncing' ? 'Saving' : status === 'idle' ? 'Saved' : status === 'offline' ? 'Offline' : 'Not saved yet';
   return (
-    <Link to="/settings#sync" className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[13px] font-medium text-ink-2 hover:bg-hover" title={label}>
+    <Link to="/settings" className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[13px] font-medium text-ink-2 hover:bg-hover" title={label}>
       <Icon className={`h-4 w-4 ${status === 'idle' ? 'text-good' : ''} ${status === 'syncing' ? 'animate-spin' : ''}`} aria-hidden />
       {label}
     </Link>
@@ -55,7 +58,9 @@ export function Layout() {
   const settings = useSettings();
   const { pathname } = useLocation();
   const saveError = useStore((s) => s.saveError);
-  useShortcuts();
+  const user = useSync((s) => s.user);
+  const editable = canEdit(user);
+  useShortcuts(editable);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -72,14 +77,16 @@ export function Layout() {
           <Logo className="h-10 w-10" />
           <span className="min-w-0 truncate text-[17px] font-semibold text-ink">{settings.projectName}</span>
         </Link>
-        <button
-          type="button"
-          onClick={() => openNewExpense()}
-          title="Add expense (N)"
-          className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-brand text-[17px] font-semibold text-on-brand shadow-sm transition hover:bg-brand-strong active:scale-[0.98]"
-        >
-          <Plus className="h-5 w-5" strokeWidth={2.6} /> Add Expense
-        </button>
+        {editable && (
+          <button
+            type="button"
+            onClick={() => openNewExpense()}
+            title="Add expense (N)"
+            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-brand text-[17px] font-semibold text-on-brand shadow-sm transition hover:bg-brand-strong active:scale-[0.98]"
+          >
+            <Plus className="h-5 w-5" strokeWidth={2.6} /> Add Expense
+          </button>
+        )}
         <nav className="mt-6 space-y-1" aria-label="Main">
           {TABS.map(({ to, label, Icon, end }) => (
             <NavLink
@@ -97,7 +104,16 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto px-1">
+        <div className="mt-auto space-y-1 px-1">
+          {user && (
+            <Link to="/settings" className="flex items-center gap-3 rounded-xl p-2 hover:bg-hover">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-[15px] font-semibold text-brand-ink">{user.name.charAt(0).toUpperCase()}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-medium text-ink">{user.name}</span>
+                <span className="block text-[13px] text-ink-2">{ROLE_LABEL[user.role]}</span>
+              </span>
+            </Link>
+          )}
           <SyncStatus />
         </div>
       </aside>
@@ -118,7 +134,7 @@ export function Layout() {
         </main>
 
         {/* Phone: big add button + tab bar */}
-        <div className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 flex justify-center pb-3 lg:hidden">
+        {editable && !/^\/(settings|people)/.test(pathname) && <div className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 flex justify-center pb-3 lg:hidden">
           <button
             type="button"
             onClick={() => openNewExpense()}
@@ -126,7 +142,7 @@ export function Layout() {
           >
             <Plus className="h-6 w-6" strokeWidth={2.6} /> Add Expense
           </button>
-        </div>
+        </div>}
         <nav aria-label="Main" className="no-print pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/85 backdrop-blur-xl lg:hidden">
           <div className="mx-auto flex h-16 max-w-md items-stretch">
             {TABS.map(({ to, label, Icon, end }) => (

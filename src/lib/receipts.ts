@@ -63,6 +63,10 @@ export async function markUploaded(id: string) {
   if (row && !row.uploaded) await putRow({ ...row, uploaded: true });
 }
 
+export async function clearAllReceipts() {
+  await tx('readwrite', (s) => s.clear());
+}
+
 export async function deleteReceiptLocal(id: string) {
   await tx('readwrite', (s) => s.delete(id));
 }

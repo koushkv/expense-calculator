@@ -6,6 +6,7 @@ import { filterByMonth, groupBy, monthlyTotals, sortNewest, totals } from '../li
 import { monthKey, today } from '../lib/dates';
 import { dateLong, money, monthLabel, percent } from '../lib/format';
 import { openNewExpense } from '../lib/ui';
+import { canEdit, useSync } from '../lib/sync';
 import { Group, PageTitle, Empty } from '../components/ui/List';
 import { Button } from '../components/ui/Button';
 import { Segmented } from '../components/ui/Field';
@@ -26,6 +27,7 @@ export function Home() {
   const [view, setView] = useState<View>('category');
   const [editBudget, setEditBudget] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const editable = canEdit(useSync((s) => s.user));
 
   const data = useMemo(() => {
     const thisMonth = totals(filterByMonth(expenses, monthKey(today())));
@@ -80,19 +82,25 @@ export function Home() {
               <span className="text-ink-2">
                 Budget <span className="font-semibold text-ink">{money(budget, currency)}</span>
               </span>
-              <button type="button" onClick={() => setEditBudget(true)} className="rounded-full px-3 py-1.5 font-medium text-brand-ink hover:bg-hover">
-                Change
-              </button>
+              {editable && (
+                <button type="button" onClick={() => setEditBudget(true)} className="rounded-full px-3 py-1.5 font-medium text-brand-ink hover:bg-hover">
+                  Change
+                </button>
+              )}
             </div>
           </>
         ) : (
           <div className="text-center sm:text-left">
             <div className="text-[17px] text-ink-2">Total spent</div>
             <div className="font-rounded mt-1 text-[44px] font-bold leading-tight tracking-tight text-ink">{money(t.total, currency)}</div>
-            <p className="mt-3 text-[17px] text-ink-2">Set your total budget to see how much is remaining.</p>
-            <Button className="mt-4" icon={<Plus className="h-5 w-5" />} onClick={() => setEditBudget(true)}>
-              Set Budget
-            </Button>
+            {editable && (
+              <>
+                <p className="mt-3 text-[17px] text-ink-2">Set your total budget to see how much is remaining.</p>
+                <Button className="mt-4" icon={<Plus className="h-5 w-5" />} onClick={() => setEditBudget(true)}>
+                  Set Budget
+                </Button>
+              </>
+            )}
           </div>
         )}
         {t.count > 0 && (
@@ -108,11 +116,13 @@ export function Home() {
           <Empty
             icon={<ReceiptText className="h-7 w-7" />}
             title="No expenses yet"
-            message="Every time you pay for something, add it here. The totals update on their own."
+            message={editable ? 'Every time you pay for something, add it here. The totals update on their own.' : 'Expenses added by the family will show up here.'}
             action={
-              <Button variant="primary" size="lg" icon={<Plus className="h-5 w-5" />} onClick={() => openNewExpense()}>
-                Add First Expense
-              </Button>
+              editable && (
+                <Button variant="primary" size="lg" icon={<Plus className="h-5 w-5" />} onClick={() => openNewExpense()}>
+                  Add First Expense
+                </Button>
+              )
             }
           />
         </Group>

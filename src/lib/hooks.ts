@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from './store';
 import type { Category, Expense, Vendor } from './types';
+import { DEFAULT_CATEGORIES, MISC_CATEGORY_ID } from './defaults';
 
 const alive = <T extends { deleted?: boolean }>(list: T[]) => list.filter((x) => !x.deleted);
 
@@ -9,9 +10,22 @@ export function useExpenses(): Expense[] {
   return useMemo(() => alive(list), [list]);
 }
 
+const DEFAULT_ORDER = new Map(DEFAULT_CATEGORIES.map((c, i) => [c.id, i]));
+
+/** Categories in a stable order on every device: as created, with "Other" always last. */
 export function useCategories(): Category[] {
   const list = useStore((s) => s.data.categories);
-  return useMemo(() => alive(list), [list]);
+  return useMemo(
+    () =>
+      alive(list).sort(
+        (a, b) =>
+          Number(a.id === MISC_CATEGORY_ID) - Number(b.id === MISC_CATEGORY_ID) ||
+          a.createdAt - b.createdAt ||
+          (DEFAULT_ORDER.get(a.id) ?? 99) - (DEFAULT_ORDER.get(b.id) ?? 99) ||
+          a.name.localeCompare(b.name),
+      ),
+    [list],
+  );
 }
 
 export function useVendors(): Vendor[] {
