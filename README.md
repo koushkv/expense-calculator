@@ -4,8 +4,9 @@ A simple expense tracker for a **home renovation** (or a wedding, a trip, a new 
 
 ## What it does
 
-- **Home** shows the overall picture: a ring with *Spent* and *Remaining* against your budget, a warning as the budget runs low or is exceeded, where the money went (by category or by month), and the latest expenses.
+- **Home** shows the overall picture: a ring with *Spent* and *Remaining* against your budget, a warning as the budget runs low or is exceeded, payments (paid / partly paid / to be paid), where the money went (by category or by month), and the latest expenses.
 - **Add Expense** is one screen: a big amount box (with a calculator, so `20*380 + 150` also works), *What for?*, a category, and the date (today by default). *Paid to*, a note and a bill photo are optional.
+- **Paid, Partly paid or To be paid**: mark each bill. Partly paid asks how much was paid so far and shows the balance. Home shows all three with their totals and what's still to pay; tap one to see those bills. (Entries from before this option existed count as paid.)
 - **Categories that fit the project**: the project name picks a matching set of categories (e.g. "Akka Wedding" → Venue, Catering, Decoration, Jewellery…; "Goa Trip" → Tickets, Stay, Food…). Tap **+ New** while adding an expense to create any category that's missing.
 - **Expenses** lists everything by month with month totals. Search for anything (an item, a shop, a person, an amount, who added it) or pick a category, and the total updates.
 - **Family accounts**: everyone logs in with their own username and password and sees the same expenses. Each entry shows who added it. **You (the administrator) decide who gets in.**

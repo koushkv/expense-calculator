@@ -9,7 +9,9 @@ import { dateFriendly, dateLong, money } from '../lib/format';
 import { canEdit, removeReceipt, useSync } from '../lib/sync';
 import { Sheet } from './ui/Sheet';
 import { Button } from './ui/Button';
-import { Field, Input, useFieldId } from './ui/Field';
+import { Field, Input, Segmented, useFieldId } from './ui/Field';
+import { paidOf, statusOf, STATUS_LABEL } from '../lib/calc';
+import type { PaymentStatus } from '../lib/types';
 import { AmountInput } from './AmountInput';
 import { CategoryPills } from './CategoryPills';
 import { ReceiptPicker } from './Receipts';
@@ -48,13 +50,18 @@ function ExpenseForm({ id, presetCategory }: { id?: string; presetCategory?: str
   const [vendorName, setVendorName] = useState(vendorNameOf(existing?.vendorId));
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [receiptIds, setReceiptIds] = useState<string[]>(existing?.receiptIds ?? []);
+  const [payMode, setPayMode] = useState<PaymentStatus>(existing ? statusOf(existing) : 'paid');
+  const [paidText, setPaidText] = useState(existing && statusOf(existing) === 'partial' ? String(paidOf(existing)) : '');
   const [error, setError] = useState<string>();
+  const [paidError, setPaidError] = useState<string>();
 
   const originalReceipts = useRef(existing?.receiptIds ?? []);
   const addedReceipts = useRef<string[]>([]);
   const amountRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
-  const ids = { title: useFieldId(), date: useFieldId(), vendor: useFieldId(), notes: useFieldId(), amount: useFieldId() };
+  const ids = { title: useFieldId(), date: useFieldId(), vendor: useFieldId(), notes: useFieldId(), amount: useFieldId(), paid: useFieldId() };
+  const amountNow = evaluate(amountText);
+  const paidNow = evaluate(paidText);
 
   const titleSuggestions = useMemo(() => {
     const seen = new Set<string>();
@@ -96,6 +103,15 @@ function ExpenseForm({ id, presetCategory }: { id?: string; presetCategory?: str
       amountRef.current?.focus();
       return;
     }
+    let paid = amount;
+    if (payMode === 'unpaid') paid = 0;
+    if (payMode === 'partial') {
+      const p = evaluate(paidText);
+      if (p === null || p <= 0) return setPaidError('Enter how much has been paid so far');
+      if (p >= amount) return setPaidError(`That is the full amount (${money(amount, currency)}). Choose “Paid” instead.`);
+      paid = p;
+    }
+    setPaidError(undefined);
     const day = isValidISODate(date) ? date : today();
     const cat = categories.find((c) => c.id === categoryId);
     const vendorId = vendorName.trim() ? store.ensureVendor(vendorName) : undefined;
@@ -103,6 +119,7 @@ function ExpenseForm({ id, presetCategory }: { id?: string; presetCategory?: str
       date: day,
       title: title.trim() || cat?.name || 'Expense',
       amount: round2(amount),
+      paid: round2(paid),
       categoryId,
       vendorId,
       notes: notes.trim() || undefined,
@@ -195,6 +212,40 @@ function ExpenseForm({ id, presetCategory }: { id?: string; presetCategory?: str
           />
         </Field>
 
+        <Field label="Payment" error={paidError}>
+          <Segmented<PaymentStatus>
+            ariaLabel="Payment"
+            value={payMode}
+            onChange={(v) => {
+              setPayMode(v);
+              setPaidError(undefined);
+            }}
+            options={[
+              { value: 'paid', label: STATUS_LABEL.paid },
+              { value: 'partial', label: STATUS_LABEL.partial },
+              { value: 'unpaid', label: STATUS_LABEL.unpaid },
+            ]}
+          />
+          {payMode === 'partial' && (
+            <div className="space-y-2 rounded-[20px] bg-surface p-4">
+              <label htmlFor={ids.paid} className="block text-[15px] font-semibold text-ink">
+                Paid so far
+              </label>
+              <AmountInput id={ids.paid} variant="field" value={paidText} onChange={setPaidText} currency={currency} label="Paid so far" error={!!paidError} />
+              {amountNow && paidNow !== null && paidNow > 0 && paidNow < amountNow && (
+                <p className="tnum text-[15px] text-ink-2">
+                  Still to pay <b className="text-warn">{money(round2(amountNow - paidNow), currency)}</b>
+                </p>
+              )}
+            </div>
+          )}
+          {payMode === 'unpaid' && amountNow ? (
+            <p className="tnum px-1 text-[15px] text-ink-2">
+              The full {money(amountNow, currency)} is still to be paid.
+            </p>
+          ) : null}
+        </Field>
+
         <div className="overflow-hidden rounded-[20px] bg-surface">
           <div className={`${rowCls} relative`}>
             <span className="w-24 shrink-0 text-[17px] text-ink">Date</span>
@@ -276,7 +327,9 @@ function ExpenseView({ id }: { id: string }) {
   const categories = useCategories();
   const vendors = useVendors();
   if (!e) return null;
+  const status = statusOf(e);
   const rows: [string, string | undefined][] = [
+    ['Payment', status === 'partial' ? `${money(paidOf(e), currency)} paid · ${money(e.amount - paidOf(e), currency)} to pay` : STATUS_LABEL[status]],
     ['Category', categories.find((c) => c.id === e.categoryId)?.name ?? 'Other'],
     ['Date', dateLong(e.date)],
     ['Paid to', e.vendorId ? vendors.find((v) => v.id === e.vendorId)?.name : undefined],

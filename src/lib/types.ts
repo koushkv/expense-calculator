@@ -36,7 +36,12 @@ export interface Expense extends Rec {
   receiptIds?: ID[];
   /** Name of the person who entered it (when using accounts). */
   addedBy?: string;
-  /** Money actually paid against this expense (can be several instalments). */
+  /**
+   * How much of `amount` has been paid so far. 0 = to be paid, between = partly paid, amount = paid.
+   * Missing on older entries: then the legacy `payments` decide, and an entry with none counts as paid.
+   */
+  paid?: number;
+  /** Older payment records (kept so earlier data stays readable). */
   payments: Payment[];
 }
 

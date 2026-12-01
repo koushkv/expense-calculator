@@ -1,4 +1,5 @@
-import { Paperclip } from 'lucide-react';
+import { Paperclip, Clock, CircleDashed } from 'lucide-react';
+import { dueOf, statusOf } from '../lib/calc';
 import type { Expense } from '../lib/types';
 import { useCurrency, useLookups } from '../lib/hooks';
 import { dateShort, money } from '../lib/format';
@@ -23,8 +24,28 @@ export function ExpenseRow({ e, showCategory = true }: { e: Expense; showCategor
           </span>
           <span className="block truncate text-[15px] text-ink-2">{meta}</span>
         </span>
-        <span className="tnum shrink-0 text-[17px] font-semibold text-ink">{money(e.amount, currency)}</span>
+        <span className="shrink-0 text-right">
+          <span className="tnum block text-[17px] font-semibold text-ink">{money(e.amount, currency)}</span>
+          <PaymentNote e={e} currency={currency} />
+        </span>
       </span>
     </button>
+  );
+}
+
+/** Under the amount: nothing when paid, otherwise what is still to pay (icon + words, never colour alone). */
+export function PaymentNote({ e, currency }: { e: Expense; currency: string }) {
+  const status = statusOf(e);
+  if (status === 'paid') return null;
+  return status === 'partial' ? (
+    <span className="tnum inline-flex items-center gap-1 text-[13px] font-semibold text-warn">
+      <Clock className="h-3.5 w-3.5" aria-hidden />
+      {money(dueOf(e), currency)} to pay
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-bad">
+      <CircleDashed className="h-3.5 w-3.5" aria-hidden />
+      To be paid
+    </span>
   );
 }

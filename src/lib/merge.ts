@@ -87,6 +87,7 @@ export function normalizeData(input: unknown): AppData {
       ...e,
       title: typeof e.title === 'string' ? e.title : '',
       amount: Number(e.amount) || 0,
+      ...(e.paid !== undefined && e.paid !== null ? { paid: Math.max(0, Number(e.paid) || 0) } : {}),
       date: typeof e.date === 'string' ? e.date : '1970-01-01',
       categoryId: typeof e.categoryId === 'string' ? e.categoryId : 'cat-misc',
       payments: Array.isArray(e.payments)

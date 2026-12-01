@@ -3,6 +3,7 @@ import { isValidISODate, toISODate, today } from './dates';
 import { evaluate, round2 } from './expr';
 import { uid } from './id';
 import { MISC_CATEGORY_ID } from './defaults';
+import { dueOf, paidOf, statusOf, STATUS_LABEL, totals } from './calc';
 import { guessIcon } from './icons';
 
 // ---- Writing -----------------------------------------------------------------------------
@@ -24,18 +25,21 @@ export function toCsv(rows: unknown[][]): string {
 export function expensesToCsv(list: Expense[], data: AppData): string {
   const cat = new Map(data.categories.map((c) => [c.id, c.name]));
   const vendor = new Map(data.vendors.map((v) => [v.id, v.name]));
-  const header = ['Date', 'Item', 'Category', 'Paid to', 'Amount', 'Notes', 'Added by'];
+  const header = ['Date', 'Item', 'Category', 'Paid to', 'Amount', 'Paid', 'To be paid', 'Status', 'Notes', 'Added by'];
   const rows = list.map((e) => [
     e.date,
     e.title,
     cat.get(e.categoryId) ?? '',
     e.vendorId ? (vendor.get(e.vendorId) ?? '') : '',
     e.amount,
+    paidOf(e),
+    dueOf(e),
+    STATUS_LABEL[statusOf(e)],
     e.notes ?? '',
     e.addedBy ?? '',
   ]);
-  const total = list.reduce((s, e) => s + e.amount, 0);
-  return toCsv([header, ...rows, [], ['', 'Total', '', '', Math.round(total * 100) / 100, '', '']]);
+  const t = totals(list);
+  return toCsv([header, ...rows, [], ['', 'Total', '', '', t.total, t.paid, t.due, '', '', '']]);
 }
 
 export function downloadFile(name: string, content: BlobPart, type: string) {
@@ -162,7 +166,9 @@ export function parseAmount(raw: string): number | null {
 const FIELD_ALIASES: Record<string, string[]> = {
   date: ['date', 'day', 'bill date', 'invoice date', 'expense date', 'paid on'],
   title: ['item', 'title', 'description', 'details', 'particulars', 'expense', 'what', 'what for', 'narration', 'purpose'],
-  amount: ['amount', 'cost', 'total', 'price', 'value', 'total amount', 'bill amount', 'expense amount', 'amount paid', 'paid amount'],
+  amount: ['amount', 'cost', 'total', 'price', 'value', 'total amount', 'bill amount', 'expense amount'],
+  paid: ['paid', 'amount paid', 'paid amount', 'paid so far', 'advance'],
+  status: ['status', 'payment status', 'payment'],
   category: ['category', 'type', 'head', 'expense type', 'work'],
   vendor: ['paid to', 'vendor', 'payee', 'vendor / paid to', 'shop', 'supplier', 'contractor', 'person', 'name'],
   notes: ['notes', 'note', 'remarks', 'comment', 'comments'],
@@ -182,6 +188,19 @@ export function detectColumns(header: string[]): Record<string, number> {
     if (idx >= 0) out[field] = idx;
   }
   return out;
+}
+
+const UNPAID = /^(no|n|false|0|pending|unpaid|not paid|due|to be paid|balance)$/i;
+const PARTLY = /part|partial|partly|advance/i;
+
+/** Work out how much was paid from a "Paid" cell (number or yes/no) and a "Status" cell. No information → paid. */
+function paidFromSheet(paidCell: string, statusCell: string, amount: number): number {
+  const asNumber = paidCell ? parseAmount(paidCell) : null;
+  if (asNumber !== null) return Math.min(Math.max(0, asNumber), amount);
+  if (paidCell && UNPAID.test(paidCell.trim())) return 0;
+  const status = statusCell.trim().toLowerCase();
+  if (status && (UNPAID.test(status) || /pending|unpaid|not paid|due|to be paid/.test(status) || PARTLY.test(status))) return 0;
+  return amount;
 }
 
 export interface CsvImportResult {
@@ -206,6 +225,11 @@ export function importExpensesCsv(text: string, current: AppData, order: DateOrd
     return result;
   }
   const cols = detectColumns(rows[0]);
+  // A sheet with only an "Amount paid" column: those are amounts that were paid.
+  if (!('amount' in cols) && 'paid' in cols) {
+    cols.amount = cols.paid;
+    delete cols.paid;
+  }
   result.missingColumns = ['date', 'amount'].filter((k) => !(k in cols));
   if (result.missingColumns.length) return result;
 
@@ -260,6 +284,7 @@ export function importExpensesCsv(text: string, current: AppData, order: DateOrd
       date,
       title: get(r, 'title') || categoryName || 'Expense',
       amount: round2(amount),
+      paid: round2(paidFromSheet(get(r, 'paid'), get(r, 'status'), amount)),
       categoryId,
       payments: [],
     };
@@ -274,8 +299,9 @@ export function importExpensesCsv(text: string, current: AppData, order: DateOrd
 export function csvTemplate(): string {
   const d = today();
   return toCsv([
-    ['Date', 'Item', 'Amount', 'Category', 'Paid to', 'Notes'],
-    [d, 'Cement 20 bags', 7600, 'Materials', 'Sri Ram Hardware', ''],
-    [d, 'Mason wages week 1', 12000, 'Labour', 'Ravi', 'Paid in cash'],
+    ['Date', 'Item', 'Amount', 'Paid', 'Category', 'Paid to', 'Notes'],
+    [d, 'Cement 20 bags', 7600, 7600, 'Materials', 'Sri Ram Hardware', ''],
+    [d, 'Mason wages week 1', 12000, 5000, 'Labour', 'Ravi', 'Balance next week'],
+    [d, 'Kitchen tiles', 18000, 0, 'Tiles & flooring', 'City Tiles', 'Pay on delivery'],
   ]);
 }

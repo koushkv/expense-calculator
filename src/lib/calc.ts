@@ -1,16 +1,50 @@
-import type { Expense } from './types';
+import type { Expense, PaymentStatus } from './types';
 import { round2 } from './expr';
 import { monthKey, monthRange, today } from './dates';
+
+/** Amount paid so far (never more than the expense itself). */
+export function paidOf(e: Expense): number {
+  let paid: number;
+  if (typeof e.paid === 'number') paid = e.paid;
+  else if (e.payments?.length) paid = e.payments.reduce((s, p) => s + p.amount, 0);
+  else paid = e.amount; // older entries without a payment state count as paid
+  return round2(Math.min(Math.max(0, paid), e.amount));
+}
+
+export function dueOf(e: Expense): number {
+  return round2(e.amount - paidOf(e));
+}
+
+export function statusOf(e: Expense): PaymentStatus {
+  const paid = paidOf(e);
+  if (paid >= e.amount - 0.004) return 'paid';
+  return paid > 0 ? 'partial' : 'unpaid';
+}
+
+export const STATUS_LABEL: Record<PaymentStatus, string> = { paid: 'Paid', partial: 'Partly paid', unpaid: 'To be paid' };
 
 export interface Totals {
   total: number;
   count: number;
+  paid: number;
+  due: number;
 }
 
 export function totals(list: Expense[]): Totals {
   let total = 0;
-  for (const e of list) total += e.amount;
-  return { total: round2(total), count: list.length };
+  let paid = 0;
+  for (const e of list) {
+    total += e.amount;
+    paid += paidOf(e);
+  }
+  return { total: round2(total), count: list.length, paid: round2(paid), due: round2(total - paid) };
+}
+
+/** Expenses grouped by payment state: count, total amount, amount paid and still to pay. */
+export function byStatus(list: Expense[]): Record<PaymentStatus, Totals> {
+  const out = { paid: [] as Expense[], partial: [] as Expense[], unpaid: [] as Expense[] };
+  for (const e of list) out[statusOf(e)].push(e);
+  return { paid: totals(out.paid), partial: totals(out.partial), unpaid: totals(out.unpaid) };
 }
 
 export interface Group {

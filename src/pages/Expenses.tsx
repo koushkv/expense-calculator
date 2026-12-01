@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, X, ReceiptText, Plus } from 'lucide-react';
 import { useCategories, useCurrency, useDebounced, useExpenses, useLookups } from '../lib/hooks';
-import { sortNewest, totals } from '../lib/calc';
+import { sortNewest, statusOf, STATUS_LABEL, totals } from '../lib/calc';
 import { monthKey } from '../lib/dates';
 import { money, monthLabel, plural } from '../lib/format';
 import { openNewExpense } from '../lib/ui';
 import { canEdit, useSync } from '../lib/sync';
-import type { Expense } from '../lib/types';
+import type { Expense, PaymentStatus } from '../lib/types';
 import { Group, PageTitle, Empty } from '../components/ui/List';
 import { Button } from '../components/ui/Button';
 import { Select } from '../components/ui/Field';
@@ -26,6 +26,7 @@ export function Expenses() {
   const debounced = useDebounced(query, 150);
   const cat = params.get('cat') ?? '';
   const month = params.get('month') ?? '';
+  const status = (['paid', 'partial', 'unpaid'] as const).find((s) => s === params.get('status'));
   const editable = canEdit(useSync((s) => s.user));
 
   const setParam = (key: string, value?: string) => {
@@ -39,6 +40,7 @@ export function Expenses() {
     let list = all;
     if (cat) list = list.filter((e) => e.categoryId === cat);
     if (month) list = list.filter((e) => monthKey(e.date) === month);
+    if (status) list = list.filter((e) => statusOf(e) === status);
     const words = debounced.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length) {
       list = list.filter((e) => {
@@ -47,7 +49,7 @@ export function Expenses() {
       });
     }
     return sortNewest(list);
-  }, [all, cat, month, debounced, look]);
+  }, [all, cat, month, status, debounced, look]);
 
   const groups = useMemo(() => {
     const monthTotals = new Map<string, number>();
@@ -63,7 +65,7 @@ export function Expenses() {
   }, [filtered, limit]);
 
   const t = totals(filtered);
-  const filteredView = !!(cat || month || debounced.trim());
+  const filteredView = !!(cat || month || status || debounced.trim());
 
   return (
     <div>
@@ -101,6 +103,23 @@ export function Expenses() {
                 className="h-12 w-full rounded-xl bg-fill pl-11 pr-4 text-[17px] text-ink outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-brand/40"
               />
             </label>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Payment">
+              {([undefined, 'paid', 'partial', 'unpaid'] as (PaymentStatus | undefined)[]).map((s) => {
+                const active = status === s;
+                return (
+                  <button
+                    key={s ?? 'all'}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setParam('status', s)}
+                    className={`h-10 rounded-full px-4 text-[15px] font-semibold transition-colors ${active ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-hover'}`}
+                  >
+                    {s ? STATUS_LABEL[s] : 'All'}
+                  </button>
+                );
+              })}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-[12rem] flex-1 sm:flex-none">
                 <Select aria-label="Category" value={cat} onChange={(e) => setParam('cat', e.target.value || undefined)} className={cat ? 'bg-brand-soft font-semibold text-brand-ink' : 'bg-surface'}>
@@ -131,6 +150,16 @@ export function Expenses() {
               Total <span className="tnum text-[22px] font-bold text-ink">{money(t.total, currency)}</span>
             </span>
           </div>
+          {t.due > 0 && (
+            <div className="tnum mt-1 flex justify-end gap-4 px-1 text-[15px] text-ink-2">
+              <span>
+                Paid <b className="text-ink">{money(t.paid, currency)}</b>
+              </span>
+              <span>
+                To pay <b className="text-warn">{money(t.due, currency)}</b>
+              </span>
+            </div>
+          )}
 
           {filtered.length === 0 ? (
             <Group className="mt-3">
